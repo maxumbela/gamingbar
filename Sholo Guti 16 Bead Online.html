@@ -1,0 +1,2742 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Sholo Guti — 16 Bead Online</title>
+
+    <!-- Google Fonts: Outfit for clean UI & JetBrains Mono for codes/telemetry -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+    <!-- Tailwind CSS for responsive layout utilities -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- PeerJS v1.5.5 for serverless WebRTC P2P multiplayer -->
+    <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js" onerror="window.__peerJsFailed = true;"></script>
+
+    <style>
+        /* =====================================================================
+           CUSTOM THEME TOKENS & HANDCRAFTED WOODEN BOARD AESTHETICS
+           ===================================================================== */
+        :root {
+            --bg-deep: #110e0c;
+            --bg-surface: #1c1714;
+            --bg-panel: rgba(34, 28, 24, 0.88);
+            --border-subtle: rgba(235, 198, 138, 0.16);
+            --gold-accent: #e5b869;
+            --gold-glow: rgba(229, 184, 105, 0.45);
+            --p1-main: #10b981;
+            --p1-light: #6ee7b7;
+            --p1-dark: #065f46;
+            --p2-main: #f43f5e;
+            --p2-light: #fda4af;
+            --p2-dark: #881337;
+        }
+
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100dvh;
+            overflow: hidden;
+            font-family: 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
+            background: radial-gradient(circle at 50% 20%, #241d18 0%, #14100d 60%, #0b0908 100%);
+            color: #f6efe6;
+        }
+
+        .font-mono-num {
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        /* Glassmorphic HUD panels */
+        .hud-panel {
+            background: var(--bg-panel);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid var(--border-subtle);
+            box-shadow: 0 8px 28px rgba(0, 0, 0, 0.42);
+        }
+
+        /* Stylish game buttons with subtle depth and tactile press */
+        .btn-gold {
+            background: linear-gradient(135deg, #f0c97e 0%, #d49b42 100%);
+            color: #1c1308;
+            font-weight: 700;
+            border: 1px solid rgba(255, 240, 200, 0.45);
+            box-shadow: 0 4px 16px rgba(212, 155, 66, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+            transition: transform 140ms ease, box-shadow 140ms ease, filter 140ms ease;
+        }
+        .btn-gold:hover:not(:disabled) {
+            filter: brightness(1.06);
+            box-shadow: 0 6px 22px rgba(212, 155, 66, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+        }
+        .btn-gold:active:not(:disabled) {
+            transform: scale(0.97);
+        }
+        .btn-gold:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+
+        .btn-ghost {
+            background: rgba(255, 245, 230, 0.06);
+            border: 1px solid rgba(235, 198, 138, 0.2);
+            color: #efe5d8;
+            transition: background 140ms ease, transform 140ms ease, border-color 140ms ease;
+        }
+        .btn-ghost:hover:not(:disabled) {
+            background: rgba(255, 245, 230, 0.13);
+            border-color: rgba(235, 198, 138, 0.4);
+        }
+        .btn-ghost:active:not(:disabled) {
+            transform: scale(0.96);
+        }
+
+        .btn-danger {
+            background: linear-gradient(135deg, #e11d48 0%, #9f1239 100%);
+            color: #fff;
+            border: 1px solid rgba(253, 164, 175, 0.35);
+            box-shadow: 0 4px 14px rgba(225, 29, 72, 0.35);
+            transition: transform 140ms ease, filter 140ms ease;
+        }
+        .btn-danger:hover { filter: brightness(1.08); }
+        .btn-danger:active { transform: scale(0.97); }
+
+        /* Board Stage & SVG Scaling */
+        #board-stage {
+            flex: 1 1 auto;
+            min-height: 0;
+            width: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 6px 10px;
+            position: relative;
+        }
+
+        #boardSvg {
+            width: auto;
+            height: 100%;
+            max-width: 100%;
+            max-height: 100%;
+            aspect-ratio: 460 / 760;
+            filter: drop-shadow(0 18px 36px rgba(0, 0, 0, 0.65));
+            touch-action: manipulation;
+        }
+
+        /* Smooth 60fps bead movement via SVG CSS transform */
+        .piece-group {
+            transition: transform 250ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease;
+            pointer-events: none;
+        }
+        .piece-group.no-anim {
+            transition: none !important;
+        }
+        .piece-group.captured {
+            opacity: 0;
+        }
+
+        /* Pulsing animations for active turn, selection, and capture targets */
+        @keyframes pulseRing {
+            0% { transform: scale(0.88); opacity: 0.9; }
+            50% { transform: scale(1.14); opacity: 0.45; }
+            100% { transform: scale(0.88); opacity: 0.9; }
+        }
+        .anim-pulse-ring {
+            transform-box: fill-box;
+            transform-origin: center;
+            animation: pulseRing 1.4s ease-in-out infinite;
+        }
+
+        @keyframes captureBurst {
+            0% { r: 10; opacity: 0.95; stroke-width: 6; }
+            100% { r: 42; opacity: 0; stroke-width: 0.5; }
+        }
+        .capture-burst {
+            fill: none;
+            animation: captureBurst 460ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+            pointer-events: none;
+        }
+
+        @keyframes turnHalo {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(229, 184, 105, 0.55); }
+            50% { box-shadow: 0 0 0 6px rgba(229, 184, 105, 0); }
+        }
+        .active-turn-card {
+            border-color: rgba(229, 184, 105, 0.65) !important;
+            animation: turnHalo 1.8s infinite;
+        }
+
+        /* Modal backdrop & smooth pop */
+        .modal-backdrop {
+            background: rgba(8, 6, 5, 0.78);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            transition: opacity 200ms ease;
+        }
+        .modal-card {
+            background: linear-gradient(180deg, #241d18 0%, #171310 100%);
+            border: 1px solid rgba(229, 184, 105, 0.25);
+            box-shadow: 0 24px 64px rgba(0, 0, 0, 0.75);
+        }
+
+        /* Custom subtle scrollbar inside modals */
+        .thin-scroll::-webkit-scrollbar { width: 5px; }
+        .thin-scroll::-webkit-scrollbar-track { background: transparent; }
+        .thin-scroll::-webkit-scrollbar-thumb { background: rgba(229, 184, 105, 0.25); border-radius: 999px; }
+
+        /* Toggle Switch */
+        .toggle-track {
+            width: 44px;
+            height: 24px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.14);
+            position: relative;
+            transition: background 180ms ease;
+            cursor: pointer;
+            flex-shrink: 0;
+        }
+        .toggle-track.on {
+            background: #d49b42;
+        }
+        .toggle-thumb {
+            width: 18px;
+            height: 18px;
+            border-radius: 999px;
+            background: #fff;
+            position: absolute;
+            top: 3px;
+            left: 3px;
+            transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+        }
+        .toggle-track.on .toggle-thumb {
+            transform: translateX(20px);
+        }
+
+        /* Toast pop-in */
+        @keyframes toastIn {
+            from { opacity: 0; transform: translate(-50%, -12px) scale(0.96); }
+            to { opacity: 1; transform: translate(-50%, 0) scale(1); }
+        }
+        .toast-item {
+            animation: toastIn 220ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+    </style>
+</head>
+<body class="flex flex-col justify-between">
+
+    <!-- =====================================================================
+         TOAST NOTIFICATION LAYER (Replaces alert())
+         ===================================================================== -->
+    <div id="toast-container" class="fixed top-4 left-1/2 z-50 pointer-events-none flex flex-col gap-2 w-[92%] max-w-sm"></div>
+
+    <!-- =====================================================================
+         RECONNECT / CONNECTION BANNER
+         ===================================================================== -->
+    <div id="reconnect-banner" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-40 px-4 py-2 rounded-full bg-amber-500/95 text-stone-950 font-semibold text-xs sm:text-sm shadow-lg flex items-center gap-2">
+        <span class="w-2.5 h-2.5 rounded-full bg-stone-950 animate-ping"></span>
+        <span id="reconnect-text">Reconnecting to opponent...</span>
+    </div>
+
+    <!-- =====================================================================
+         TOP HUD: OPPONENT INFO & GLOBAL CONTROLS
+         ===================================================================== -->
+    <header class="w-full max-w-2xl mx-auto px-3 pt-2.5 pb-1 flex items-center justify-between gap-2 shrink-0">
+        <!-- Opponent Player Card -->
+        <div id="card-top-player" class="hud-panel rounded-2xl px-3 py-1.5 flex items-center gap-2.5 min-w-0 flex-1 max-w-[230px] transition-all">
+            <div id="top-player-dot" class="w-7 h-7 rounded-full shrink-0 border-2 border-white/30 shadow-inner flex items-center justify-center text-xs font-bold text-white" style="background: radial-gradient(circle at 30% 30%, #fda4af, #e11d48 65%, #881337);">
+                2
+            </div>
+            <div class="min-w-0 flex-1">
+                <div id="top-player-name" class="text-xs sm:text-sm font-semibold truncate text-stone-100">Opponent</div>
+                <div class="flex items-center gap-1.5 text-[11px] text-stone-400">
+                    <span id="top-player-status" class="truncate">Waiting...</span>
+                </div>
+            </div>
+            <div class="text-right shrink-0 pl-1">
+                <div id="top-player-count" class="font-mono-num text-base sm:text-lg font-bold leading-none text-amber-200">16</div>
+                <div class="text-[9px] uppercase tracking-wider text-stone-400">Beads</div>
+            </div>
+        </div>
+
+        <!-- Center Telemetry Pill (Mode / Room Code / Latency) -->
+        <div id="telemetry-pill" class="hidden sm:flex hud-panel rounded-full px-3 py-1.5 items-center gap-2 text-xs text-stone-300">
+            <span id="net-dot" class="w-2 h-2 rounded-full bg-stone-500"></span>
+            <span id="telemetry-label" class="font-mono-num font-semibold text-amber-200">OFFLINE</span>
+            <span id="ping-badge" class="hidden font-mono-num text-[11px] text-emerald-400 border-l border-white/10 pl-2">--ms</span>
+        </div>
+
+        <!-- Right Quick Action Icons -->
+        <div class="flex items-center gap-1.5 shrink-0">
+            <button id="btn-sound" title="Toggle Sound" class="btn-ghost w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center" aria-label="Toggle Sound">
+                <svg id="icon-sound-on" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5z"/>
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M15.54 8.46a5 5 0 010 7.07M19.07 4.93a10 10 0 010 14.14"/>
+                </svg>
+                <svg id="icon-sound-off" class="w-5 h-5 hidden text-stone-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5z"/>
+                    <line x1="23" y1="9" x2="17" y2="15" stroke-linecap="round"/>
+                    <line x1="17" y1="9" x2="23" y2="15" stroke-linecap="round"/>
+                </svg>
+            </button>
+
+            <button id="btn-rules" title="How to Play" class="btn-ghost w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center" aria-label="How to Play">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <circle cx="12" cy="12" r="10"/>
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9.09 9a3 3 0 015.83 1c0 2-3 3-3 3"/>
+                    <circle cx="12" cy="17" r="0.7" fill="currentColor"/>
+                </svg>
+            </button>
+
+            <button id="btn-lobby" title="Lobby / New Match" class="btn-ghost w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center" aria-label="Open Lobby">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/>
+                </svg>
+            </button>
+        </div>
+    </header>
+
+    <!-- =====================================================================
+         CENTER STAGE: RESPONSIVE 37-NODE SHOLO GUTI SVG BOARD
+         ===================================================================== -->
+    <main id="board-stage">
+        <svg id="boardSvg" viewBox="0 0 460 760" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Sholo Guti 16 Bead Game Board">
+            <defs>
+                <!-- Handcrafted Rosewood Board Gradient -->
+                <linearGradient id="woodBase" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="#4e301d"/>
+                    <stop offset="35%" stop-color="#3c2314"/>
+                    <stop offset="70%" stop-color="#2e1a0e"/>
+                    <stop offset="100%" stop-color="#422616"/>
+                </linearGradient>
+
+                <!-- Inner Playing Surface Warm Walnut -->
+                <linearGradient id="woodInner" x1="0%" y1="0%" x2="0%" y2="100%">
+                    <stop offset="0%" stop-color="#69432a"/>
+                    <stop offset="50%" stop-color="#5a3721"/>
+                    <stop offset="100%" stop-color="#664028"/>
+                </linearGradient>
+
+                <!-- Subtle Brass Trim Gradient -->
+                <linearGradient id="brassTrim" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="#f3d28e"/>
+                    <stop offset="50%" stop-color="#b88435"/>
+                    <stop offset="100%" stop-color="#e8be6c"/>
+                </linearGradient>
+
+                <!-- Engraved Board Line Glow -->
+                <linearGradient id="inlayLine" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="#e7c78e"/>
+                    <stop offset="50%" stop-color="#c99b56"/>
+                    <stop offset="100%" stop-color="#e2bd7e"/>
+                </linearGradient>
+
+                <!-- Player 1 Bead: Polished Emerald Jade -->
+                <radialGradient id="beadP1" cx="32%" cy="28%" r="70%">
+                    <stop offset="0%" stop-color="#a7f3d0"/>
+                    <stop offset="28%" stop-color="#10b981"/>
+                    <stop offset="75%" stop-color="#047857"/>
+                    <stop offset="100%" stop-color="#022c22"/>
+                </radialGradient>
+
+                <!-- Player 2 Bead: Polished Ruby Crimson -->
+                <radialGradient id="beadP2" cx="32%" cy="28%" r="70%">
+                    <stop offset="0%" stop-color="#fecdd3"/>
+                    <stop offset="28%" stop-color="#f43f5e"/>
+                    <stop offset="75%" stop-color="#be123c"/>
+                    <stop offset="100%" stop-color="#4c0519"/>
+                </radialGradient>
+
+                <!-- Recessed Node Socket -->
+                <radialGradient id="nodeSocket" cx="50%" cy="50%" r="50%">
+                    <stop offset="0%" stop-color="#221209"/>
+                    <stop offset="75%" stop-color="#3a2112"/>
+                    <stop offset="100%" stop-color="#7c5233"/>
+                </radialGradient>
+
+                <!-- Drop Shadow for Beads -->
+                <filter id="beadShadow" x="-40%" y="-40%" width="180%" height="180%">
+                    <feDropShadow dx="0" dy="4" stdDeviation="3.2" flood-color="#000000" flood-opacity="0.6"/>
+                </filter>
+
+                <!-- Elevated Shadow for Selected Bead -->
+                <filter id="selectedShadow" x="-50%" y="-50%" width="200%" height="200%">
+                    <feDropShadow dx="0" dy="7" stdDeviation="5" flood-color="#f5c975" flood-opacity="0.55"/>
+                </filter>
+            </defs>
+
+            <!-- Layer 1: Carved Wooden Board Frame -->
+            <g id="layer-board-bg">
+                <rect x="10" y="10" width="440" height="740" rx="28" fill="url(#woodBase)" stroke="url(#brassTrim)" stroke-width="2.5"/>
+                <rect x="22" y="22" width="416" height="716" rx="20" fill="url(#woodInner)" stroke="rgba(243, 210, 142, 0.22)" stroke-width="1.2"/>
+                <!-- Subtle wood grain lines -->
+                <path d="M24 120 Q230 112 436 122 M24 260 Q230 270 436 256 M24 380 Q230 374 436 384 M24 520 Q230 528 436 516 M24 650 Q230 644 436 654" stroke="rgba(255, 224, 178, 0.045)" stroke-width="2" fill="none"/>
+                <!-- Decorative center rosette around (2,4) -->
+                <circle cx="230" cy="380" r="34" fill="none" stroke="rgba(231, 199, 142, 0.14)" stroke-width="1.2" stroke-dasharray="4 4"/>
+            </g>
+
+            <!-- Layer 2: Graph Edges (Drawn by JS) -->
+            <g id="layer-lines"></g>
+
+            <!-- Layer 3: Last Move Trail -->
+            <g id="layer-last-move"></g>
+
+            <!-- Layer 4: 37 Node Sockets -->
+            <g id="layer-nodes"></g>
+
+            <!-- Layer 5: Move & Capture Hint Rings -->
+            <g id="layer-hints"></g>
+
+            <!-- Layer 6: Animated Game Pieces -->
+            <g id="layer-pieces"></g>
+
+            <!-- Layer 7: Capture Burst Effects -->
+            <g id="layer-effects"></g>
+
+            <!-- Layer 8: Generous Touch/Click Targets -->
+            <g id="layer-hits"></g>
+        </svg>
+    </main>
+
+    <!-- =====================================================================
+         BOTTOM HUD: LOCAL PLAYER INFO & CONTEXTUAL MATCH CONTROLS
+         ===================================================================== -->
+    <footer class="w-full max-w-2xl mx-auto px-3 pb-2.5 pt-1 flex items-center justify-between gap-2 shrink-0">
+        <!-- Local Player Card -->
+        <div id="card-bottom-player" class="hud-panel rounded-2xl px-3 py-1.5 flex items-center gap-2.5 min-w-0 flex-1 max-w-[230px] transition-all">
+            <div id="bottom-player-dot" class="w-7 h-7 rounded-full shrink-0 border-2 border-white/30 shadow-inner flex items-center justify-center text-xs font-bold text-white" style="background: radial-gradient(circle at 30% 30%, #6ee7b7, #10b981 65%, #065f46);">
+                1
+            </div>
+            <div class="min-w-0 flex-1">
+                <div id="bottom-player-name" class="text-xs sm:text-sm font-semibold truncate text-stone-100">You</div>
+                <div class="flex items-center gap-1.5 text-[11px] text-amber-300/90">
+                    <span id="bottom-player-status" class="truncate">Ready</span>
+                </div>
+            </div>
+            <div class="text-right shrink-0 pl-1">
+                <div id="bottom-player-count" class="font-mono-num text-base sm:text-lg font-bold leading-none text-amber-200">16</div>
+                <div class="text-[9px] uppercase tracking-wider text-stone-400">Beads</div>
+            </div>
+        </div>
+
+        <!-- Contextual Action Buttons (Outside Canvas, Always Accessible) -->
+        <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <!-- End Chain Capture Button (Appears during optional multi-jump) -->
+            <button id="btn-end-chain" class="hidden btn-gold px-3.5 py-2 rounded-xl text-xs sm:text-sm flex items-center gap-1.5">
+                <span>End Turn</span>
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
+                </svg>
+            </button>
+
+            <!-- Mobile Room Code / Copy Invite Shortcut (Visible when Online) -->
+            <button id="btn-share-room" class="hidden btn-ghost px-2.5 sm:px-3 py-2 rounded-xl text-xs font-mono-num font-semibold text-amber-200 flex items-center gap-1.5" title="Copy Invite Link">
+                <span id="share-room-code">----</span>
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <rect x="9" y="9" width="13" height="13" rx="2"/>
+                    <path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/>
+                </svg>
+            </button>
+
+            <!-- Flip Board Button (Local Pass & Play Only) -->
+            <button id="btn-flip" class="hidden btn-ghost px-2.5 sm:px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5" title="Flip Board View">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4"/>
+                </svg>
+                <span class="hidden sm:inline">Flip</span>
+            </button>
+
+            <!-- Offer Draw Button -->
+            <button id="btn-draw" class="btn-ghost px-2.5 sm:px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5" title="Offer Draw">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v18M3 12h18"/>
+                </svg>
+                <span class="hidden sm:inline">Draw</span>
+            </button>
+        </div>
+    </footer>
+
+    <!-- =====================================================================
+         MODAL 1: LOBBY (ONLINE WEBRTC / VS BOT / PASS & PLAY)
+         ===================================================================== -->
+    <div id="modal-lobby" class="modal-backdrop fixed inset-0 z-40 flex items-center justify-center p-3 sm:p-4">
+        <div class="modal-card w-full max-w-md rounded-3xl p-5 sm:p-6 max-h-[92dvh] overflow-y-auto thin-scroll">
+            <!-- Header Brand -->
+            <div class="flex items-center justify-between mb-4">
+                <div class="flex items-center gap-3">
+                    <div class="w-11 h-11 rounded-2xl flex items-center justify-center shadow-lg border border-amber-300/30" style="background: linear-gradient(135deg, #5a3721, #2b180c);">
+                        <!-- Mini inline Sholo Guti diamond emblem -->
+                        <svg class="w-7 h-7" viewBox="0 0 32 32" fill="none">
+                            <path d="M16 3L27 16L16 29L5 16Z" stroke="#e5b869" stroke-width="1.8"/>
+                            <path d="M5 16H27M16 3V29" stroke="#e5b869" stroke-width="1.4" opacity="0.6"/>
+                            <circle cx="16" cy="9" r="3" fill="#f43f5e"/>
+                            <circle cx="16" cy="23" r="3" fill="#10b981"/>
+                        </svg>
+                    </div>
+                    <div>
+                        <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight text-amber-100 leading-tight">Sholo Guti</h1>
+                        <p class="text-xs text-stone-400">16 Bead Classic • Online P2P</p>
+                    </div>
+                </div>
+                <button id="btn-close-lobby" class="hidden btn-ghost w-9 h-9 rounded-xl flex items-center justify-center text-stone-300" aria-label="Close Lobby">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+
+            <!-- Player Name Input -->
+            <div class="mb-4">
+                <label for="input-player-name" class="block text-[11px] uppercase tracking-wider font-semibold text-stone-400 mb-1.5">Your Display Name</label>
+                <input id="input-player-name" type="text" maxlength="16" placeholder="Enter your name" class="w-full rounded-xl bg-black/35 border border-amber-200/15 px-3.5 py-2.5 text-sm text-stone-100 placeholder-stone-500 focus:outline-none focus:border-amber-400/70 transition">
+            </div>
+
+            <!-- Mode Selector Tabs -->
+            <div class="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-black/40 border border-white/5 mb-4">
+                <button data-tab="online" class="lobby-tab py-2 rounded-xl text-xs sm:text-sm font-semibold transition bg-amber-500/20 text-amber-200 border border-amber-400/30">
+                    Online 2P
+                </button>
+                <button data-tab="bot" class="lobby-tab py-2 rounded-xl text-xs sm:text-sm font-semibold transition text-stone-400 hover:text-stone-200 border border-transparent">
+                    vs Bot
+                </button>
+                <button data-tab="local" class="lobby-tab py-2 rounded-xl text-xs sm:text-sm font-semibold transition text-stone-400 hover:text-stone-200 border border-transparent">
+                    Pass &amp; Play
+                </button>
+            </div>
+
+            <!-- Mandatory Captures House Rule Toggle (Shared across modes) -->
+            <div class="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-2xl bg-white/[0.03] border border-white/5 mb-4">
+                <div>
+                    <div class="text-xs sm:text-sm font-semibold text-stone-200">Mandatory Captures</div>
+                    <div class="text-[11px] text-stone-400">Force jump &amp; full chain when available</div>
+                </div>
+                <div id="toggle-mandatory" class="toggle-track" role="switch" aria-checked="false" tabindex="0">
+                    <div class="toggle-thumb"></div>
+                </div>
+            </div>
+
+            <!-- TAB 1: ONLINE WEBRTC MULTIPLAYER -->
+            <div id="tab-online" class="space-y-4">
+                <!-- PeerJS Unavailable Warning (Only shown if offline) -->
+                <div id="peerjs-warning" class="hidden rounded-2xl bg-rose-500/15 border border-rose-400/30 p-3 text-xs text-rose-200">
+                    WebRTC signaling library could not load (you appear to be offline). You can still play <strong>vs Bot</strong> or <strong>Pass &amp; Play</strong>!
+                </div>
+
+                <!-- Host Waiting View (Shown after clicking Create Room) -->
+                <div id="online-waiting-panel" class="hidden rounded-2xl bg-amber-500/10 border border-amber-400/30 p-4 text-center space-y-3">
+                    <div class="inline-flex items-center gap-2 text-xs font-semibold text-amber-300">
+                        <span class="w-2 h-2 rounded-full bg-amber-400 animate-ping"></span>
+                        <span id="waiting-status-text">Waiting for Player 2 to join...</span>
+                    </div>
+
+                    <div class="py-2">
+                        <div class="text-[10px] uppercase tracking-widest text-stone-400 mb-1">Room Code</div>
+                        <div id="host-room-code-display" class="font-mono-num text-4xl font-extrabold tracking-[0.22em] text-amber-200 pl-2">----</div>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-2">
+                        <button id="btn-copy-invite" class="btn-gold py-2.5 px-3 rounded-xl text-xs sm:text-sm flex items-center justify-center gap-1.5">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101"/>
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M10.172 13.828a4 4 0 005.656 0l4-4a4 4 0 10-5.656-5.656l-1.1 1.1"/>
+                            </svg>
+                            Copy Link
+                        </button>
+                        <button id="btn-copy-code" class="btn-ghost py-2.5 px-3 rounded-xl text-xs sm:text-sm flex items-center justify-center gap-1.5">
+                            Copy Code
+                        </button>
+                    </div>
+
+                    <button id="btn-cancel-host" class="text-xs text-stone-400 hover:text-stone-200 underline underline-offset-4 pt-1">
+                        Cancel Room
+                    </button>
+                </div>
+
+                <!-- Standard Create / Join Controls -->
+                <div id="online-setup-panel" class="space-y-3.5">
+                    <!-- Host Button -->
+                    <button id="btn-create-room" class="btn-gold w-full py-3 rounded-2xl text-sm sm:text-base flex items-center justify-center gap-2">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>
+                        </svg>
+                        Create Online Room
+                    </button>
+
+                    <!-- Divider -->
+                    <div class="flex items-center gap-3 text-[11px] text-stone-500 uppercase tracking-widest">
+                        <div class="h-px flex-1 bg-white/10"></div>
+                        <span>or join friend</span>
+                        <div class="h-px flex-1 bg-white/10"></div>
+                    </div>
+
+                    <!-- Join by 4-Digit Code -->
+                    <div class="flex gap-2">
+                        <input id="input-room-code" type="text" inputmode="numeric" maxlength="4" placeholder="4-digit code" class="font-mono-num flex-1 rounded-xl bg-black/40 border border-amber-200/20 px-3.5 py-2.5 text-center text-base tracking-[0.25em] font-bold text-amber-100 placeholder-stone-500 placeholder:tracking-normal placeholder:font-sans placeholder:font-normal focus:outline-none focus:border-amber-400">
+                        <button id="btn-join-room" class="btn-ghost px-5 py-2.5 rounded-xl text-sm font-bold text-amber-200 border-amber-400/35 hover:bg-amber-400/15">
+                            Join
+                        </button>
+                    </div>
+
+                    <p class="text-[11px] text-stone-400 text-center leading-relaxed">
+                        Direct peer-to-peer WebRTC connection. Player 2 automatically gets a bottom-up board view.
+                    </p>
+                </div>
+            </div>
+
+            <!-- TAB 2: VS AI BOT -->
+            <div id="tab-bot" class="hidden space-y-4">
+                <div>
+                    <div class="text-[11px] uppercase tracking-wider font-semibold text-stone-400 mb-2">Bot Difficulty</div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <button data-diff="casual" class="diff-btn py-2.5 rounded-xl text-xs sm:text-sm font-semibold border border-white/10 bg-white/5 text-stone-300">
+                            Casual
+                        </button>
+                        <button data-diff="smart" class="diff-btn py-2.5 rounded-xl text-xs sm:text-sm font-semibold border border-amber-400/50 bg-amber-500/20 text-amber-200">
+                            Smart Tactical
+                        </button>
+                    </div>
+                </div>
+                <button id="btn-start-bot" class="btn-gold w-full py-3 rounded-2xl text-sm sm:text-base">
+                    Play vs Bot
+                </button>
+            </div>
+
+            <!-- TAB 3: PASS & PLAY LOCAL 2P -->
+            <div id="tab-local" class="hidden space-y-4">
+                <p class="text-xs sm:text-sm text-stone-300 leading-relaxed bg-white/[0.03] border border-white/5 rounded-2xl p-3.5">
+                    Take turns playing on the same device. Emerald moves first from the bottom; Ruby plays from the top.
+                </p>
+                <button id="btn-start-local" class="btn-gold w-full py-3 rounded-2xl text-sm sm:text-base">
+                    Start Pass &amp; Play
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- =====================================================================
+         MODAL 2: GAME OVER & REMATCH
+         ===================================================================== -->
+    <div id="modal-gameover" class="hidden modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div class="modal-card w-full max-w-sm rounded-3xl p-6 text-center space-y-4">
+            <div id="gameover-icon" class="w-16 h-16 mx-auto rounded-2xl flex items-center justify-center text-3xl bg-amber-500/15 border border-amber-400/35 shadow-lg">
+                🏆
+            </div>
+            <div>
+                <h2 id="gameover-title" class="text-2xl font-extrabold text-amber-100">Victory!</h2>
+                <p id="gameover-subtitle" class="text-sm text-stone-300 mt-1">All opponent beads captured.</p>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5 bg-black/35 rounded-2xl p-3 border border-white/5">
+                <div>
+                    <div id="go-p1-name" class="text-xs text-stone-400 truncate">Emerald</div>
+                    <div id="go-p1-score" class="font-mono-num text-xl font-bold text-emerald-400">16</div>
+                </div>
+                <div class="border-l border-white/10">
+                    <div id="go-p2-name" class="text-xs text-stone-400 truncate">Ruby</div>
+                    <div id="go-p2-score" class="font-mono-num text-xl font-bold text-rose-400">0</div>
+                </div>
+            </div>
+
+            <div id="rematch-note" class="hidden text-xs text-amber-300 font-medium"></div>
+
+            <div class="flex flex-col gap-2 pt-1">
+                <button id="btn-rematch" class="btn-gold w-full py-3 rounded-2xl text-sm sm:text-base">
+                    Play Again
+                </button>
+                <button id="btn-gameover-lobby" class="btn-ghost w-full py-2.5 rounded-2xl text-xs sm:text-sm font-semibold">
+                    Back to Lobby
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- =====================================================================
+         MODAL 3: RULES GUIDE
+         ===================================================================== -->
+    <div id="modal-rules" class="hidden modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div class="modal-card w-full max-w-md rounded-3xl p-5 sm:p-6 max-h-[88dvh] overflow-y-auto thin-scroll space-y-4">
+            <div class="flex items-center justify-between">
+                <h2 class="text-lg sm:text-xl font-extrabold text-amber-100">How to Play Sholo Guti</h2>
+                <button id="btn-close-rules" class="btn-ghost w-8 h-8 rounded-xl flex items-center justify-center">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+
+            <div class="space-y-3 text-xs sm:text-sm text-stone-300 leading-relaxed">
+                <div class="p-3 rounded-2xl bg-white/[0.03] border border-white/5">
+                    <strong class="text-amber-200 block mb-0.5">1. Setup (37 Points, 16 Beads Each)</strong>
+                    Each player starts with 16 beads on opposite sides of the board, leaving the center 5-point row empty.
+                </div>
+                <div class="p-3 rounded-2xl bg-white/[0.03] border border-white/5">
+                    <strong class="text-amber-200 block mb-0.5">2. Moving Along Lines</strong>
+                    On your turn, tap a bead and move it one step to any adjacent empty point connected by a drawn line (horizontal, vertical, or diagonal where marked).
+                </div>
+                <div class="p-3 rounded-2xl bg-white/[0.03] border border-white/5">
+                    <strong class="text-amber-200 block mb-0.5">3. Capturing &amp; Chain Jumps</strong>
+                    Jump in a straight line over an adjacent opponent bead into an empty point directly behind it to capture that bead. If another capture is available from your new spot, you can chain multiple jumps in one turn—even changing directions along valid lines!
+                </div>
+                <div class="p-3 rounded-2xl bg-white/[0.03] border border-white/5">
+                    <strong class="text-amber-200 block mb-0.5">4. Winning</strong>
+                    Capture all 16 of your opponent's beads—or block them so they have no legal moves left—to win the match.
+                </div>
+            </div>
+
+            <button id="btn-rules-ok" class="btn-gold w-full py-2.5 rounded-xl text-sm">Got It</button>
+        </div>
+    </div>
+
+    <!-- =====================================================================
+         MODAL 4: REUSABLE CONFIRM / DRAW OFFER DIALOG (No native confirm())
+         ===================================================================== -->
+    <div id="modal-dialog" class="hidden modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div class="modal-card w-full max-w-xs rounded-3xl p-5 text-center space-y-4">
+            <h3 id="dialog-title" class="text-lg font-bold text-amber-100">Confirm</h3>
+            <p id="dialog-message" class="text-xs sm:text-sm text-stone-300 leading-relaxed"></p>
+            <div class="grid grid-cols-2 gap-2.5 pt-1">
+                <button id="dialog-btn-cancel" class="btn-ghost py-2.5 rounded-xl text-xs sm:text-sm font-semibold">Decline</button>
+                <button id="dialog-btn-ok" class="btn-gold py-2.5 rounded-xl text-xs sm:text-sm">Accept</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- =====================================================================
+         APPLICATION LOGIC (Graph Engine, Audio, WebRTC, AI, SVG Renderer)
+         ===================================================================== -->
+    <script>
+    (function () {
+        'use strict';
+
+        /* =====================================================================
+           1. 37-NODE GRAPH & COLLINEAR JUMP ENGINE
+           =====================================================================
+           Logical coordinate system: col in [0..4], row in [0..8].
+           - Top Triangle (6 nodes):    Row 0: (0,0),(2,0),(4,0) | Row 1: (1,1),(2,1),(3,1)
+           - Main 5x5 Grid (25 nodes):  Rows 2..6, Cols 0..4
+           - Bottom Triangle (6 nodes): Row 7: (1,7),(2,7),(3,7) | Row 8: (0,8),(2,8),(4,8)
+           ===================================================================== */
+        const Graph = (() => {
+            const nodes = [];
+            const coordMap = new Map();
+
+            function addNode(col, row) {
+                const id = nodes.length;
+                nodes.push({ id, col, row, neighbors: [], jumps: [] });
+                coordMap.set(`${col},${row}`, id);
+                return id;
+            }
+
+            // Build the 37 exact Sholo Guti vertices
+            // Top Triangle
+            addNode(0, 0); addNode(2, 0); addNode(4, 0);
+            addNode(1, 1); addNode(2, 1); addNode(3, 1);
+            // Main 5x5 Grid
+            for (let r = 2; r <= 6; r++) {
+                for (let c = 0; c <= 4; c++) {
+                    addNode(c, r);
+                }
+            }
+            // Bottom Triangle
+            addNode(1, 7); addNode(2, 7); addNode(3, 7);
+            addNode(0, 8); addNode(2, 8); addNode(4, 8);
+
+            const edges = [];
+            const edgeSet = new Set();
+
+            function link(c1, r1, c2, r2) {
+                const a = coordMap.get(`${c1},${r1}`);
+                const b = coordMap.get(`${c2},${r2}`);
+                if (a === undefined || b === undefined || a === b) return;
+                const key = a < b ? `${a}-${b}` : `${b}-${a}`;
+                if (edgeSet.has(key)) return;
+                edgeSet.add(key);
+                edges.push([a, b]);
+                nodes[a].neighbors.push(b);
+                nodes[b].neighbors.push(a);
+            }
+
+            // Connect Main 5x5 Grid (Alquerque diagonal parity: (c + r) % 2 === 0)
+            for (let r = 2; r <= 6; r++) {
+                for (let c = 0; c <= 4; c++) {
+                    if (c < 4) link(c, r, c + 1, r); // Horizontal
+                    if (r < 6) link(c, r, c, r + 1); // Vertical
+                    if ((c + r) % 2 === 0) {
+                        if (c < 4 && r < 6) link(c, r, c + 1, r + 1);
+                        if (c > 0 && r < 6) link(c, r, c - 1, r + 1);
+                    }
+                }
+            }
+
+            // Connect Top Triangle
+            link(0, 0, 2, 0); link(2, 0, 4, 0);
+            link(1, 1, 2, 1); link(2, 1, 3, 1);
+            link(2, 0, 2, 1); link(2, 1, 2, 2);
+            link(0, 0, 1, 1); link(1, 1, 2, 2);
+            link(4, 0, 3, 1); link(3, 1, 2, 2);
+
+            // Connect Bottom Triangle
+            link(0, 8, 2, 8); link(2, 8, 4, 8);
+            link(1, 7, 2, 7); link(2, 7, 3, 7);
+            link(2, 6, 2, 7); link(2, 7, 2, 8);
+            link(2, 6, 1, 7); link(1, 7, 0, 8);
+            link(2, 6, 3, 7); link(3, 7, 4, 8);
+
+            // Precompute all collinear 2-step jumps: A -> over B -> land C
+            for (const a of nodes) {
+                for (const bId of a.neighbors) {
+                    const b = nodes[bId];
+                    const dx1 = b.col - a.col;
+                    const dy1 = b.row - a.row;
+                    for (const cId of b.neighbors) {
+                        if (cId === a.id) continue;
+                        const c = nodes[cId];
+                        const dx2 = c.col - b.col;
+                        const dy2 = c.row - b.row;
+                        // Strict collinearity & same forward direction
+                        const cross = dx1 * dy2 - dy1 * dx2;
+                        const dot = dx1 * dx2 + dy1 * dy2;
+                        if (cross === 0 && dot > 0) {
+                            a.jumps.push({ over: bId, to: cId });
+                        }
+                    }
+                }
+            }
+
+            // Convert logical (col, row) to SVG (x, y) with optional 180° flip
+            function toSVG(nodeId, flipped) {
+                const n = nodes[nodeId];
+                const dc = flipped ? (4 - n.col) : n.col;
+                const dr = flipped ? (8 - n.row) : n.row;
+                return {
+                    x: 55 + dc * 87.5,
+                    y: 55 + dr * 81.25
+                };
+            }
+
+            return { nodes, edges, toSVG };
+        })();
+
+        /* =====================================================================
+           2. ZERO-ASSET PROCEDURAL AUDIO SYNTHESIZER (Web Audio API)
+           ===================================================================== */
+        const SoundFX = (() => {
+            let ctx = null;
+            let enabled = true;
+
+            function ensureCtx() {
+                if (!enabled) return null;
+                try {
+                    if (!ctx) {
+                        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                        if (AudioCtx) ctx = new AudioCtx();
+                    }
+                    if (ctx && ctx.state === 'suspended') {
+                        ctx.resume();
+                    }
+                    return ctx;
+                } catch (e) {
+                    return null;
+                }
+            }
+
+            function playSelect() {
+                const c = ensureCtx();
+                if (!c) return;
+                const now = c.currentTime;
+                const osc = c.createOscillator();
+                const gain = c.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(520, now);
+                osc.frequency.exponentialRampToValueAtTime(760, now + 0.045);
+                gain.gain.setValueAtTime(0.08, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
+                osc.connect(gain).connect(c.destination);
+                osc.start(now);
+                osc.stop(now + 0.06);
+            }
+
+            function playWoodStep() {
+                const c = ensureCtx();
+                if (!c) return;
+                const now = c.currentTime;
+                // Warm woody knock using pitched triangle + short decay
+                const osc = c.createOscillator();
+                const gain = c.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(240, now);
+                osc.frequency.exponentialRampToValueAtTime(95, now + 0.075);
+                gain.gain.setValueAtTime(0.24, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
+                osc.connect(gain).connect(c.destination);
+                osc.start(now);
+                osc.stop(now + 0.09);
+
+                // Crisp wooden click transient
+                const click = c.createOscillator();
+                const cGain = c.createGain();
+                click.type = 'sine';
+                click.frequency.setValueAtTime(980, now);
+                click.frequency.exponentialRampToValueAtTime(320, now + 0.02);
+                cGain.gain.setValueAtTime(0.11, now);
+                cGain.gain.exponentialRampToValueAtTime(0.001, now + 0.025);
+                click.connect(cGain).connect(c.destination);
+                click.start(now);
+                click.stop(now + 0.03);
+            }
+
+            function playCapture() {
+                const c = ensureCtx();
+                if (!c) return;
+                const now = c.currentTime;
+                // Deep thud + crisp capture pop
+                const osc1 = c.createOscillator();
+                const g1 = c.createGain();
+                osc1.type = 'triangle';
+                osc1.frequency.setValueAtTime(320, now);
+                osc1.frequency.exponentialRampToValueAtTime(85, now + 0.12);
+                g1.gain.setValueAtTime(0.28, now);
+                g1.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+                osc1.connect(g1).connect(c.destination);
+                osc1.start(now);
+                osc1.stop(now + 0.14);
+
+                const osc2 = c.createOscillator();
+                const g2 = c.createGain();
+                osc2.type = 'sine';
+                osc2.frequency.setValueAtTime(640, now + 0.035);
+                osc2.frequency.exponentialRampToValueAtTime(1040, now + 0.13);
+                g2.gain.setValueAtTime(0.14, now + 0.035);
+                g2.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+                osc2.connect(g2).connect(c.destination);
+                osc2.start(now + 0.035);
+                osc2.stop(now + 0.17);
+            }
+
+            function playWin() {
+                const c = ensureCtx();
+                if (!c) return;
+                const notes = [523.25, 659.25, 783.99, 1046.5];
+                notes.forEach((freq, idx) => {
+                    const start = c.currentTime + idx * 0.095;
+                    const osc = c.createOscillator();
+                    const gain = c.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(freq, start);
+                    gain.gain.setValueAtTime(0.15, start);
+                    gain.gain.exponentialRampToValueAtTime(0.001, start + 0.42);
+                    osc.connect(gain).connect(c.destination);
+                    osc.start(start);
+                    osc.stop(start + 0.44);
+                });
+            }
+
+            function playNotify() {
+                const c = ensureCtx();
+                if (!c) return;
+                const now = c.currentTime;
+                const osc = c.createOscillator();
+                const gain = c.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(587.33, now);
+                osc.frequency.setValueAtTime(880, now + 0.08);
+                gain.gain.setValueAtTime(0.1, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+                osc.connect(gain).connect(c.destination);
+                osc.start(now);
+                osc.stop(now + 0.24);
+            }
+
+            return {
+                setEnabled(val) { enabled = !!val; },
+                isEnabled() { return enabled; },
+                playSelect,
+                playWoodStep,
+                playCapture,
+                playWin,
+                playNotify
+            };
+        })();
+
+        /* =====================================================================
+           3. CORE SHOLO GUTI RULES ENGINE (Pure & Deterministic)
+           ===================================================================== */
+        const Rules = (() => {
+            function createInitialBoard() {
+                const board = new Array(37).fill(null);
+                let p1Count = 0;
+                let p2Count = 0;
+                for (const node of Graph.nodes) {
+                    if (node.row <= 3) {
+                        board[node.id] = { id: `p2_${p2Count++}`, owner: 2 };
+                    } else if (node.row >= 5) {
+                        board[node.id] = { id: `p1_${p1Count++}`, owner: 1 };
+                    }
+                }
+                return board;
+            }
+
+            function countBeads(board) {
+                let p1 = 0, p2 = 0;
+                for (let i = 0; i < 37; i++) {
+                    if (board[i]) {
+                        if (board[i].owner === 1) p1++;
+                        else p2++;
+                    }
+                }
+                return { p1, p2 };
+            }
+
+            // Capture moves from a specific node
+            function getCapturesFrom(board, nodeId, player) {
+                const piece = board[nodeId];
+                if (!piece || piece.owner !== player) return [];
+                const caps = [];
+                for (const j of Graph.nodes[nodeId].jumps) {
+                    const mid = board[j.over];
+                    const dst = board[j.to];
+                    if (mid && mid.owner !== player && dst === null) {
+                        caps.push({ from: nodeId, to: j.to, over: j.over, isCapture: true });
+                    }
+                }
+                return caps;
+            }
+
+            // Non-capture step moves from a specific node
+            function getStepsFrom(board, nodeId, player) {
+                const piece = board[nodeId];
+                if (!piece || piece.owner !== player) return [];
+                const steps = [];
+                for (const nb of Graph.nodes[nodeId].neighbors) {
+                    if (board[nb] === null) {
+                        steps.push({ from: nodeId, to: nb, over: null, isCapture: false });
+                    }
+                }
+                return steps;
+            }
+
+            // Get all legal moves for the current state
+            function getAllLegalMoves(state) {
+                const { board, turn, chainNode, rules } = state;
+                if (state.winner !== null) return [];
+
+                // Locked to active chain jumper
+                if (chainNode !== null) {
+                    return getCapturesFrom(board, chainNode, turn);
+                }
+
+                const captures = [];
+                const steps = [];
+                for (let i = 0; i < 37; i++) {
+                    if (board[i] && board[i].owner === turn) {
+                        captures.push(...getCapturesFrom(board, i, turn));
+                        steps.push(...getStepsFrom(board, i, turn));
+                    }
+                }
+
+                if (rules.mandatoryCapture && captures.length > 0) {
+                    return captures;
+                }
+                return [...captures, ...steps];
+            }
+
+            function getLegalMovesForNode(state, nodeId) {
+                return getAllLegalMoves(state).filter(m => m.from === nodeId);
+            }
+
+            function cloneBoard(board) {
+                return board.map(cell => (cell ? { id: cell.id, owner: cell.owner } : null));
+            }
+
+            // Validate and execute a move, returning next state or null if illegal
+            function executeMove(state, from, to) {
+                const legal = getAllLegalMoves(state);
+                const move = legal.find(m => m.from === from && m.to === to);
+                if (!move) return null;
+
+                const nextBoard = cloneBoard(state.board);
+                const movedPiece = nextBoard[from];
+                nextBoard[from] = null;
+                nextBoard[to] = movedPiece;
+
+                let capturedPiece = null;
+                let quietMoves = state.quietMoves;
+                if (move.isCapture) {
+                    capturedPiece = nextBoard[move.over];
+                    nextBoard[move.over] = null;
+                    quietMoves = 0;
+                } else {
+                    quietMoves += 1;
+                }
+
+                const counts = countBeads(nextBoard);
+                let nextTurn = state.turn;
+                let nextChainNode = null;
+                let winner = null;
+                let winReason = '';
+
+                // Check if opponent lost all beads immediately
+                const opponent = state.turn === 1 ? 2 : 1;
+                if ((opponent === 1 && counts.p1 === 0) || (opponent === 2 && counts.p2 === 0)) {
+                    winner = state.turn;
+                    winReason = 'All opponent beads captured!';
+                } else if (move.isCapture) {
+                    // Check for chain capture continuation
+                    const furtherCaps = getCapturesFrom(nextBoard, to, state.turn);
+                    if (furtherCaps.length > 0) {
+                        nextChainNode = to;
+                        nextTurn = state.turn;
+                    } else {
+                        nextTurn = opponent;
+                    }
+                } else {
+                    nextTurn = opponent;
+                }
+
+                const nextState = {
+                    ...state,
+                    seq: state.seq + 1,
+                    board: nextBoard,
+                    turn: nextTurn,
+                    chainNode: nextChainNode,
+                    p1Left: counts.p1,
+                    p2Left: counts.p2,
+                    quietMoves,
+                    lastMove: {
+                        from,
+                        to,
+                        over: move.over,
+                        isCapture: move.isCapture,
+                        player: state.turn,
+                        capturedId: capturedPiece ? capturedPiece.id : null
+                    },
+                    winner,
+                    winReason
+                };
+
+                // If turn switched and match isn't won yet, check stalemate & 50-move draw
+                if (nextState.winner === null && nextState.chainNode === null) {
+                    const oppMoves = getAllLegalMoves(nextState);
+                    if (oppMoves.length === 0) {
+                        nextState.winner = state.turn;
+                        nextState.winReason = 'Opponent has no legal moves left!';
+                    } else if (nextState.quietMoves >= 50) {
+                        nextState.winner = 0; // Draw
+                        nextState.winReason = '50 consecutive non-capture moves (Draw).';
+                    }
+                }
+
+                return nextState;
+            }
+
+            // Voluntarily end an optional chain capture turn
+            function endChainTurn(state) {
+                if (state.winner !== null || state.chainNode === null) return null;
+                if (state.rules.mandatoryCapture) return null; // Forbidden in mandatory mode
+
+                const prevPlayer = state.turn;
+                const nextTurn = prevPlayer === 1 ? 2 : 1;
+                const nextState = {
+                    ...state,
+                    seq: state.seq + 1,
+                    turn: nextTurn,
+                    chainNode: null
+                };
+
+                const oppMoves = getAllLegalMoves(nextState);
+                if (oppMoves.length === 0) {
+                    nextState.winner = prevPlayer;
+                    nextState.winReason = 'Opponent has no legal moves left!';
+                }
+                return nextState;
+            }
+
+            return {
+                createInitialBoard,
+                countBeads,
+                getAllLegalMoves,
+                getLegalMovesForNode,
+                executeMove,
+                endChainTurn
+            };
+        })();
+
+        /* =====================================================================
+           4. LOCAL AI BOT ENGINE (Casual & Smart Tactical 2-Ply Search)
+           ===================================================================== */
+        const BotEngine = (() => {
+            function evaluate(state, botPlayer) {
+                const opp = botPlayer === 1 ? 2 : 1;
+                if (state.winner === botPlayer) return 10000;
+                if (state.winner === opp) return -10000;
+                if (state.winner === 0) return 0;
+
+                const myCount = botPlayer === 1 ? state.p1Left : state.p2Left;
+                const oppCount = opp === 1 ? state.p1Left : state.p2Left;
+                let score = (myCount - oppCount) * 120;
+
+                // Positional bonus: central control + high-degree diagonal hubs
+                for (let i = 0; i < 37; i++) {
+                    const cell = state.board[i];
+                    if (!cell) continue;
+                    const n = Graph.nodes[i];
+                    const centerDist = Math.abs(n.col - 2) + Math.abs(n.row - 4);
+                    const hubBonus = n.neighbors.length * 2.2 + (6 - centerDist) * 2.5;
+                    if (cell.owner === botPlayer) score += hubBonus;
+                    else score -= hubBonus;
+                }
+
+                // Penalize pieces currently hanging to an enemy capture
+                const tempOppState = { ...state, turn: opp, chainNode: null };
+                const oppCaps = Rules.getAllLegalMoves(tempOppState).filter(m => m.isCapture);
+                score -= oppCaps.length * 55;
+
+                // Reward own available captures
+                const tempMyState = { ...state, turn: botPlayer, chainNode: null };
+                const myCaps = Rules.getAllLegalMoves(tempMyState).filter(m => m.isCapture);
+                score += myCaps.length * 28;
+
+                return score;
+            }
+
+            function chooseMove(state, difficulty) {
+                const moves = Rules.getAllLegalMoves(state);
+                if (moves.length === 0) return null;
+
+                const botPlayer = state.turn;
+
+                // Casual bot: strongly prefers captures, otherwise picks mildly smart random move
+                if (difficulty === 'casual') {
+                    const caps = moves.filter(m => m.isCapture);
+                    if (caps.length > 0) {
+                        return caps[Math.floor(Math.random() * caps.length)];
+                    }
+                    // Slight preference for advancing toward center
+                    const scored = moves.map(m => {
+                        const dst = Graph.nodes[m.to];
+                        const centerBias = 6 - (Math.abs(dst.col - 2) + Math.abs(dst.row - 4));
+                        return { m, s: centerBias + Math.random() * 5 };
+                    });
+                    scored.sort((a, b) => b.s - a.s);
+                    return scored[0].m;
+                }
+
+                // Smart tactical bot: 2-ply minimax with chain-capture expansion
+                let bestScore = -Infinity;
+                let bestMoves = [];
+
+                for (const m of moves) {
+                    const after1 = Rules.executeMove(state, m.from, m.to);
+                    if (!after1) continue;
+
+                    let val;
+                    if (after1.winner !== null) {
+                        val = evaluate(after1, botPlayer);
+                    } else if (after1.turn === botPlayer && after1.chainNode !== null) {
+                        // Bonus for chain continuation + evaluate best continuation
+                        const nextCaps = Rules.getAllLegalMoves(after1);
+                        let chainBest = evaluate(after1, botPlayer) + 35;
+                        for (const cm of nextCaps) {
+                            const afterChain = Rules.executeMove(after1, cm.from, cm.to);
+                            if (afterChain) {
+                                chainBest = Math.max(chainBest, evaluate(afterChain, botPlayer) + 45);
+                            }
+                        }
+                        val = chainBest;
+                    } else {
+                        // Opponent reply (1-ply minimizing)
+                        const oppMoves = Rules.getAllLegalMoves(after1);
+                        // Prioritize evaluating captures first for speed
+                        const oppCaps = oppMoves.filter(om => om.isCapture);
+                        const subset = oppCaps.length > 0 ? oppCaps : oppMoves.slice(0, 18);
+                        if (subset.length === 0) {
+                            val = evaluate(after1, botPlayer);
+                        } else {
+                            let worstForBot = Infinity;
+                            for (const om of subset) {
+                                const after2 = Rules.executeMove(after1, om.from, om.to);
+                                if (!after2) continue;
+                                const s2 = evaluate(after2, botPlayer);
+                                if (s2 < worstForBot) worstForBot = s2;
+                            }
+                            val = worstForBot;
+                        }
+                    }
+
+                    // Tiny jitter to avoid repetitive openings
+                    val += (Math.random() - 0.5) * 4;
+                    if (val > bestScore) {
+                        bestScore = val;
+                        bestMoves = [m];
+                    } else if (Math.abs(val - bestScore) < 1) {
+                        bestMoves.push(m);
+                    }
+                }
+
+                return bestMoves[Math.floor(Math.random() * bestMoves.length)] || moves[0];
+            }
+
+            return { chooseMove };
+        })();
+
+        /* =====================================================================
+           5. SVG BOARD RENDERER & SMOOTH ANIMATION ENGINE
+           ===================================================================== */
+        const BoardRenderer = (() => {
+            const SVG_NS = 'http://www.w3.org/2000/svg';
+            const layerLines = document.getElementById('layer-lines');
+            const layerLastMove = document.getElementById('layer-last-move');
+            const layerNodes = document.getElementById('layer-nodes');
+            const layerHints = document.getElementById('layer-hints');
+            const layerPieces = document.getElementById('layer-pieces');
+            const layerEffects = document.getElementById('layer-effects');
+            const layerHits = document.getElementById('layer-hits');
+
+            const pieceDomMap = new Map(); // pieceId -> <g>
+            let lastRenderedFlip = null;
+            let onNodeTap = null;
+
+            function createEl(tag, attrs = {}) {
+                const el = document.createElementNS(SVG_NS, tag);
+                for (const [k, v] of Object.entries(attrs)) {
+                    el.setAttribute(k, v);
+                }
+                return el;
+            }
+
+            // Build static geometry (lines, node sockets, touch hit zones)
+            function buildBoardGeometry(flipped) {
+                layerLines.innerHTML = '';
+                layerNodes.innerHTML = '';
+                layerHits.innerHTML = '';
+
+                // Draw carved dark grooves + warm gold inlay lines
+                for (const [a, b] of Graph.edges) {
+                    const p1 = Graph.toSVG(a, flipped);
+                    const p2 = Graph.toSVG(b, flipped);
+                    layerLines.appendChild(createEl('line', {
+                        x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y,
+                        stroke: '#1e1007',
+                        'stroke-width': '6',
+                        'stroke-linecap': 'round'
+                    }));
+                    layerLines.appendChild(createEl('line', {
+                        x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y,
+                        stroke: 'url(#inlayLine)',
+                        'stroke-width': '2.4',
+                        'stroke-linecap': 'round',
+                        opacity: '0.88'
+                    }));
+                }
+
+                // Draw 37 node sockets & generous mobile hit targets
+                for (const n of Graph.nodes) {
+                    const pt = Graph.toSVG(n.id, flipped);
+                    layerNodes.appendChild(createEl('circle', {
+                        cx: pt.x, cy: pt.y, r: '8.5',
+                        fill: 'url(#nodeSocket)',
+                        stroke: '#c99b56',
+                        'stroke-width': '1.4'
+                    }));
+
+                    const hit = createEl('circle', {
+                        cx: pt.x, cy: pt.y, r: '27',
+                        fill: 'transparent',
+                        cursor: 'pointer',
+                        'data-node-id': n.id
+                    });
+                    hit.addEventListener('click', () => {
+                        if (onNodeTap) onNodeTap(n.id);
+                    });
+                    layerHits.appendChild(hit);
+                }
+
+                lastRenderedFlip = flipped;
+            }
+
+            // Create an SVG bead element with specular highlight and metallic rim
+            function createPieceElement(piece) {
+                const g = createEl('g', {
+                    class: 'piece-group',
+                    'data-piece-id': piece.id
+                });
+
+                // Outer golden selection halo (hidden unless selected)
+                const halo = createEl('circle', {
+                    class: 'selection-halo',
+                    cx: '0', cy: '0', r: '23',
+                    fill: 'none',
+                    stroke: '#f5d07a',
+                    'stroke-width': '2.8',
+                    opacity: '0'
+                });
+
+                // Main 3D bead body
+                const body = createEl('circle', {
+                    class: 'bead-body',
+                    cx: '0', cy: '0', r: '18.5',
+                    fill: piece.owner === 1 ? 'url(#beadP1)' : 'url(#beadP2)',
+                    stroke: piece.owner === 1 ? 'rgba(167, 243, 208, 0.55)' : 'rgba(254, 205, 211, 0.55)',
+                    'stroke-width': '1.5',
+                    filter: 'url(#beadShadow)'
+                });
+
+                // Inner carved ring detail
+                const innerRing = createEl('circle', {
+                    cx: '0', cy: '0', r: '11.5',
+                    fill: 'none',
+                    stroke: 'rgba(255, 255, 255, 0.22)',
+                    'stroke-width': '1'
+                });
+
+                // Glossy top-left specular gleam
+                const gleam = createEl('ellipse', {
+                    cx: '-6', cy: '-6.5', rx: '5.5', ry: '3.2',
+                    transform: 'rotate(-32 -6 -6.5)',
+                    fill: 'rgba(255, 255, 255, 0.42)'
+                });
+
+                g.appendChild(halo);
+                g.appendChild(body);
+                g.appendChild(innerRing);
+                g.appendChild(gleam);
+                return g;
+            }
+
+            // Spawn a visual burst ring where a bead was captured
+            function spawnCaptureBurst(nodeId, flipped, victimOwner) {
+                const pt = Graph.toSVG(nodeId, flipped);
+                const ring = createEl('circle', {
+                    cx: pt.x, cy: pt.y, r: '10',
+                    stroke: victimOwner === 1 ? '#6ee7b7' : '#fda4af',
+                    class: 'capture-burst'
+                });
+                layerEffects.appendChild(ring);
+                setTimeout(() => {
+                    if (ring.parentNode) ring.parentNode.removeChild(ring);
+                }, 500);
+            }
+
+            // Render complete board state with smooth transitions
+            function render(state, uiState) {
+                const { flipped, selectedNode, movableNodes, targetMoves, instantReset } = uiState;
+
+                if (lastRenderedFlip !== flipped) {
+                    buildBoardGeometry(flipped);
+                }
+
+                // 1. Render Last Move Trail
+                layerLastMove.innerHTML = '';
+                if (state.lastMove) {
+                    const pFrom = Graph.toSVG(state.lastMove.from, flipped);
+                    const pTo = Graph.toSVG(state.lastMove.to, flipped);
+                    layerLastMove.appendChild(createEl('line', {
+                        x1: pFrom.x, y1: pFrom.y, x2: pTo.x, y2: pTo.y,
+                        stroke: '#f5d07a',
+                        'stroke-width': '4',
+                        'stroke-dasharray': '7 6',
+                        'stroke-linecap': 'round',
+                        opacity: '0.52'
+                    }));
+                    layerLastMove.appendChild(createEl('circle', {
+                        cx: pFrom.x, cy: pFrom.y, r: '6',
+                        fill: '#f5d07a',
+                        opacity: '0.45'
+                    }));
+                }
+
+                // 2. Sync Pieces (Reuse DOM nodes by piece.id for smooth glide animation!)
+                const activeIds = new Set();
+                for (let nodeId = 0; nodeId < 37; nodeId++) {
+                    const piece = state.board[nodeId];
+                    if (!piece) continue;
+                    activeIds.add(piece.id);
+
+                    const pt = Graph.toSVG(nodeId, flipped);
+                    let el = pieceDomMap.get(piece.id);
+
+                    if (!el) {
+                        el = createPieceElement(piece);
+                        el.classList.add('no-anim');
+                        el.style.transform = `translate(${pt.x}px, ${pt.y}px)`;
+                        layerPieces.appendChild(el);
+                        pieceDomMap.set(piece.id, el);
+                        // Re-enable smooth transitions on next frame
+                        requestAnimationFrame(() => el.classList.remove('no-anim'));
+                    } else {
+                        if (instantReset) el.classList.add('no-anim');
+                        el.style.transform = `translate(${pt.x}px, ${pt.y}px)`;
+                        el.classList.remove('captured');
+                        if (instantReset) {
+                            requestAnimationFrame(() => el.classList.remove('no-anim'));
+                        }
+                    }
+
+                    // Update selection / mandatory-capture highlights on bead
+                    const halo = el.querySelector('.selection-halo');
+                    const body = el.querySelector('.bead-body');
+                    const isSelected = (selectedNode === nodeId);
+                    const isChainLocked = (state.chainNode === nodeId);
+                    const isMandatoryHint = (selectedNode === null && movableNodes && movableNodes.has(nodeId));
+
+                    if (isSelected || isChainLocked) {
+                        halo.setAttribute('opacity', '1');
+                        halo.setAttribute('stroke', '#fcd34d');
+                        halo.classList.add('anim-pulse-ring');
+                        body.setAttribute('filter', 'url(#selectedShadow)');
+                        // Bring selected bead to front
+                        layerPieces.appendChild(el);
+                    } else if (isMandatoryHint) {
+                        halo.setAttribute('opacity', '0.55');
+                        halo.setAttribute('stroke', '#fde68a');
+                        halo.classList.remove('anim-pulse-ring');
+                        body.setAttribute('filter', 'url(#beadShadow)');
+                    } else {
+                        halo.setAttribute('opacity', '0');
+                        halo.classList.remove('anim-pulse-ring');
+                        body.setAttribute('filter', 'url(#beadShadow)');
+                    }
+                }
+
+                // Remove captured pieces gracefully
+                for (const [pieceId, el] of pieceDomMap.entries()) {
+                    if (!activeIds.has(pieceId)) {
+                        if (instantReset) {
+                            if (el.parentNode) el.parentNode.removeChild(el);
+                            pieceDomMap.delete(pieceId);
+                        } else if (!el.classList.contains('captured')) {
+                            el.classList.add('captured');
+                            setTimeout(() => {
+                                if (el.parentNode) el.parentNode.removeChild(el);
+                                pieceDomMap.delete(pieceId);
+                            }, 240);
+                        }
+                    }
+                }
+
+                // 3. Render Legal Destination Hints
+                layerHints.innerHTML = '';
+                if (targetMoves && targetMoves.length > 0) {
+                    for (const move of targetMoves) {
+                        const pt = Graph.toSVG(move.to, flipped);
+                        if (move.isCapture) {
+                            // Highlight destination landing ring in bright gold/amber
+                            layerHints.appendChild(createEl('circle', {
+                                cx: pt.x, cy: pt.y, r: '15',
+                                fill: 'rgba(251, 191, 36, 0.25)',
+                                stroke: '#fbbf24',
+                                'stroke-width': '3',
+                                class: 'anim-pulse-ring'
+                            }));
+                            // Also mark victim bead with subtle danger cross-ring
+                            const ov = Graph.toSVG(move.over, flipped);
+                            layerHints.appendChild(createEl('circle', {
+                                cx: ov.x, cy: ov.y, r: '23',
+                                fill: 'none',
+                                stroke: '#fb7185',
+                                'stroke-width': '2',
+                                'stroke-dasharray': '5 4',
+                                opacity: '0.85'
+                            }));
+                        } else {
+                            // Soft emerald dot for normal step
+                            layerHints.appendChild(createEl('circle', {
+                                cx: pt.x, cy: pt.y, r: '11',
+                                fill: 'rgba(110, 231, 183, 0.32)',
+                                stroke: '#6ee7b7',
+                                'stroke-width': '2.4'
+                            }));
+                            layerHints.appendChild(createEl('circle', {
+                                cx: pt.x, cy: pt.y, r: '4.5',
+                                fill: '#a7f3d0'
+                            }));
+                        }
+                    }
+                }
+            }
+
+            return {
+                setTapHandler(fn) { onNodeTap = fn; },
+                buildBoardGeometry,
+                render,
+                spawnCaptureBurst
+            };
+        })();
+
+        /* =====================================================================
+           6. SERVERLESS WEBRTC MULTIPLAYER MANAGER (PeerJS Host-Authoritative)
+           ===================================================================== */
+        const NetManager = (() => {
+            const ROOM_PREFIX = 'shologuti-16b-v1-';
+            const ICE_CONFIG = {
+                iceServers: [
+                    { urls: 'stun:stun.l.google.com:19302' },
+                    { urls: 'stun:stun1.l.google.com:19302' },
+                    { urls: 'stun:stun.cloudflare.com:3478' }
+                ]
+            };
+
+            let peer = null;
+            let conn = null;
+            let role = null; // 'host' | 'guest' | null
+            let roomCode = '';
+            let pingTimer = null;
+            let lastPongAt = 0;
+            let reconnectWatchdog = null;
+            let callbacks = {};
+
+            function generateCode() {
+                return String(Math.floor(1000 + Math.random() * 9000));
+            }
+
+            function cleanup() {
+                if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
+                if (reconnectWatchdog) { clearInterval(reconnectWatchdog); reconnectWatchdog = null; }
+                if (conn) {
+                    try { conn.close(); } catch (e) {}
+                    conn = null;
+                }
+                if (peer) {
+                    try { peer.destroy(); } catch (e) {}
+                    peer = null;
+                }
+                role = null;
+                roomCode = '';
+            }
+
+            function startHeartbeat() {
+                if (pingTimer) clearInterval(pingTimer);
+                if (reconnectWatchdog) clearInterval(reconnectWatchdog);
+                lastPongAt = Date.now();
+
+                pingTimer = setInterval(() => {
+                    if (conn && conn.open) {
+                        send({ type: 'PING', ts: Date.now() });
+                    }
+                }, 3000);
+
+                reconnectWatchdog = setInterval(() => {
+                    if (!conn || !conn.open) return;
+                    if (Date.now() - lastPongAt > 10000) {
+                        if (callbacks.onConnectionLag) callbacks.onConnectionLag(true);
+                    }
+                }, 2500);
+            }
+
+            function wireConnection(dataConn) {
+                conn = dataConn;
+
+                conn.on('open', () => {
+                    lastPongAt = Date.now();
+                    startHeartbeat();
+                    if (callbacks.onConnected) callbacks.onConnected(role, roomCode);
+                });
+
+                conn.on('data', (msg) => {
+                    if (!msg || typeof msg !== 'object') return;
+                    if (msg.type === 'PING') {
+                        send({ type: 'PONG', ts: msg.ts });
+                        return;
+                    }
+                    if (msg.type === 'PONG') {
+                        lastPongAt = Date.now();
+                        const rtt = Math.max(1, Date.now() - (msg.ts || Date.now()));
+                        if (callbacks.onPing) callbacks.onPing(rtt);
+                        if (callbacks.onConnectionLag) callbacks.onConnectionLag(false);
+                        return;
+                    }
+                    if (callbacks.onMessage) callbacks.onMessage(msg);
+                });
+
+                conn.on('close', () => {
+                    if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
+                    if (callbacks.onDisconnected) callbacks.onDisconnected(role, roomCode);
+                });
+
+                conn.on('error', (err) => {
+                    if (callbacks.onError) callbacks.onError('Connection issue: ' + (err.message || err.type || 'Unknown'));
+                });
+            }
+
+            function createRoom(attempt = 0) {
+                cleanup();
+                if (typeof Peer === 'undefined') {
+                    if (callbacks.onError) callbacks.onError('PeerJS could not load. Check your internet connection.');
+                    return;
+                }
+
+                role = 'host';
+                roomCode = generateCode();
+
+                try {
+                    peer = new Peer(ROOM_PREFIX + roomCode, {
+                        debug: 0,
+                        config: ICE_CONFIG
+                    });
+                } catch (e) {
+                    if (callbacks.onError) callbacks.onError('Failed to initialize WebRTC.');
+                    return;
+                }
+
+                peer.on('open', () => {
+                    if (callbacks.onRoomCreated) callbacks.onRoomCreated(roomCode);
+                });
+
+                peer.on('connection', (incoming) => {
+                    // If already connected to an active guest, reject extra peers cleanly
+                    if (conn && conn.open) {
+                        incoming.on('open', () => {
+                            try {
+                                incoming.send({ type: 'ROOM_FULL' });
+                                setTimeout(() => incoming.close(), 200);
+                            } catch (e) {}
+                        });
+                        return;
+                    }
+                    wireConnection(incoming);
+                });
+
+                peer.on('error', (err) => {
+                    if (err.type === 'unavailable-id' && attempt < 5) {
+                        // Room code collided on public broker; retry automatically
+                        createRoom(attempt + 1);
+                        return;
+                    }
+                    if (callbacks.onError) {
+                        callbacks.onError('Signaling error: ' + (err.type || err.message || 'Try again'));
+                    }
+                });
+            }
+
+            function joinRoom(code) {
+                cleanup();
+                if (typeof Peer === 'undefined') {
+                    if (callbacks.onError) callbacks.onError('PeerJS could not load. Check your internet connection.');
+                    return;
+                }
+
+                const cleanCode = String(code || '').replace(/\D/g, '').slice(0, 4);
+                if (cleanCode.length !== 4) {
+                    if (callbacks.onError) callbacks.onError('Please enter a valid 4-digit room code.');
+                    return;
+                }
+
+                role = 'guest';
+                roomCode = cleanCode;
+
+                try {
+                    peer = new Peer({
+                        debug: 0,
+                        config: ICE_CONFIG
+                    });
+                } catch (e) {
+                    if (callbacks.onError) callbacks.onError('Failed to initialize WebRTC.');
+                    return;
+                }
+
+                let connectTimeout = null;
+
+                peer.on('open', () => {
+                    const dataConn = peer.connect(ROOM_PREFIX + roomCode, {
+                        reliable: true,
+                        serialization: 'json'
+                    });
+                    wireConnection(dataConn);
+
+                    connectTimeout = setTimeout(() => {
+                        if (!conn || !conn.open) {
+                            cleanup();
+                            if (callbacks.onError) {
+                                callbacks.onError('Could not reach Room ' + cleanCode + '. Verify the code or host status.');
+                            }
+                        }
+                    }, 12000);
+
+                    dataConn.on('open', () => {
+                        if (connectTimeout) clearTimeout(connectTimeout);
+                    });
+                });
+
+                peer.on('error', (err) => {
+                    if (connectTimeout) clearTimeout(connectTimeout);
+                    if (err.type === 'peer-unavailable') {
+                        cleanup();
+                        if (callbacks.onError) callbacks.onError('Room ' + cleanCode + ' was not found. Ask host for the active code.');
+                    } else {
+                        if (callbacks.onError) callbacks.onError('Connection error: ' + (err.type || err.message));
+                    }
+                });
+            }
+
+            function send(payload) {
+                if (conn && conn.open) {
+                    try {
+                        conn.send(payload);
+                        return true;
+                    } catch (e) {
+                        return false;
+                    }
+                }
+                return false;
+            }
+
+            return {
+                setCallbacks(cbs) { callbacks = cbs; },
+                createRoom,
+                joinRoom,
+                send,
+                cleanup,
+                getRole() { return role; },
+                getRoomCode() { return roomCode; },
+                isConnected() { return !!(conn && conn.open); }
+            };
+        })();
+
+        /* =====================================================================
+           7. MAIN APPLICATION CONTROLLER & UI ORCHESTRATION
+           ===================================================================== */
+        const App = (() => {
+            // Game & UI State
+            let mode = 'local'; // 'online' | 'bot' | 'local'
+            let botDifficulty = 'smart';
+            let mandatoryCapture = false;
+            let myPlayerNum = 1; // 1 = Emerald (Host / Local P1), 2 = Ruby (Guest)
+            let localFlipOverride = false;
+            let selectedNode = null;
+            let botTimer = null;
+            let firstTurnStarter = 1;
+            let rematchOfferedByMe = false;
+            let rematchOfferedByOpp = false;
+            let matchStarted = false;
+
+            let playerNames = {
+                1: localStorage.getItem('sg_name') || 'Player 1',
+                2: 'Opponent'
+            };
+
+            let state = createFreshState(1);
+
+            function createFreshState(startingTurn) {
+                return {
+                    seq: 0,
+                    board: Rules.createInitialBoard(),
+                    turn: startingTurn,
+                    chainNode: null,
+                    p1Left: 16,
+                    p2Left: 16,
+                    quietMoves: 0,
+                    lastMove: null,
+                    winner: null,
+                    winReason: '',
+                    rules: { mandatoryCapture }
+                };
+            }
+
+            // DOM References
+            const el = {
+                toastContainer: document.getElementById('toast-container'),
+                reconnectBanner: document.getElementById('reconnect-banner'),
+                reconnectText: document.getElementById('reconnect-text'),
+                cardTop: document.getElementById('card-top-player'),
+                cardBottom: document.getElementById('card-bottom-player'),
+                topDot: document.getElementById('top-player-dot'),
+                bottomDot: document.getElementById('bottom-player-dot'),
+                topName: document.getElementById('top-player-name'),
+                bottomName: document.getElementById('bottom-player-name'),
+                topStatus: document.getElementById('top-player-status'),
+                bottomStatus: document.getElementById('bottom-player-status'),
+                topCount: document.getElementById('top-player-count'),
+                bottomCount: document.getElementById('bottom-player-count'),
+                netDot: document.getElementById('net-dot'),
+                telemetryLabel: document.getElementById('telemetry-label'),
+                pingBadge: document.getElementById('ping-badge'),
+                btnSound: document.getElementById('btn-sound'),
+                iconSoundOn: document.getElementById('icon-sound-on'),
+                iconSoundOff: document.getElementById('icon-sound-off'),
+                btnRules: document.getElementById('btn-rules'),
+                btnLobby: document.getElementById('btn-lobby'),
+                btnEndChain: document.getElementById('btn-end-chain'),
+                btnShareRoom: document.getElementById('btn-share-room'),
+                shareRoomCode: document.getElementById('share-room-code'),
+                btnFlip: document.getElementById('btn-flip'),
+                btnDraw: document.getElementById('btn-draw'),
+
+                // Lobby Modal
+                modalLobby: document.getElementById('modal-lobby'),
+                btnCloseLobby: document.getElementById('btn-close-lobby'),
+                inputName: document.getElementById('input-player-name'),
+                toggleMandatory: document.getElementById('toggle-mandatory'),
+                peerJsWarning: document.getElementById('peerjs-warning'),
+                onlineWaitingPanel: document.getElementById('online-waiting-panel'),
+                onlineSetupPanel: document.getElementById('online-setup-panel'),
+                waitingStatusText: document.getElementById('waiting-status-text'),
+                hostRoomCodeDisplay: document.getElementById('host-room-code-display'),
+                btnCopyInvite: document.getElementById('btn-copy-invite'),
+                btnCopyCode: document.getElementById('btn-copy-code'),
+                btnCancelHost: document.getElementById('btn-cancel-host'),
+                btnCreateRoom: document.getElementById('btn-create-room'),
+                inputRoomCode: document.getElementById('input-room-code'),
+                btnJoinRoom: document.getElementById('btn-join-room'),
+                btnStartBot: document.getElementById('btn-start-bot'),
+                btnStartLocal: document.getElementById('btn-start-local'),
+
+                // Game Over Modal
+                modalGameOver: document.getElementById('modal-gameover'),
+                goIcon: document.getElementById('gameover-icon'),
+                goTitle: document.getElementById('gameover-title'),
+                goSubtitle: document.getElementById('gameover-subtitle'),
+                goP1Name: document.getElementById('go-p1-name'),
+                goP1Score: document.getElementById('go-p1-score'),
+                goP2Name: document.getElementById('go-p2-name'),
+                goP2Score: document.getElementById('go-p2-score'),
+                rematchNote: document.getElementById('rematch-note'),
+                btnRematch: document.getElementById('btn-rematch'),
+                btnGameOverLobby: document.getElementById('btn-gameover-lobby'),
+
+                // Rules & Dialog Modals
+                modalRules: document.getElementById('modal-rules'),
+                btnCloseRules: document.getElementById('btn-close-rules'),
+                btnRulesOk: document.getElementById('btn-rules-ok'),
+                modalDialog: document.getElementById('modal-dialog'),
+                dialogTitle: document.getElementById('dialog-title'),
+                dialogMessage: document.getElementById('dialog-message'),
+                dialogCancel: document.getElementById('dialog-btn-cancel'),
+                dialogOk: document.getElementById('dialog-btn-ok')
+            };
+
+            /* ----------------- Toast & Dialog Helpers ----------------- */
+            function showToast(message, tone = 'info') {
+                const div = document.createElement('div');
+                const toneClasses = {
+                    info: 'bg-stone-900/95 border-amber-400/35 text-amber-100',
+                    success: 'bg-emerald-950/95 border-emerald-400/45 text-emerald-100',
+                    error: 'bg-rose-950/95 border-rose-400/45 text-rose-100'
+                };
+                div.className = `toast-item pointer-events-auto border rounded-2xl px-4 py-2.5 text-xs sm:text-sm font-medium shadow-xl text-center ${toneClasses[tone] || toneClasses.info}`;
+                div.textContent = message;
+                el.toastContainer.appendChild(div);
+                setTimeout(() => {
+                    div.style.opacity = '0';
+                    div.style.transition = 'opacity 250ms ease';
+                    setTimeout(() => { if (div.parentNode) div.parentNode.removeChild(div); }, 260);
+                }, 3100);
+            }
+
+            let dialogResolve = null;
+            function openDialog({ title, message, okLabel = 'Confirm', cancelLabel = 'Cancel' }) {
+                el.dialogTitle.textContent = title;
+                el.dialogMessage.textContent = message;
+                el.dialogOk.textContent = okLabel;
+                el.dialogCancel.textContent = cancelLabel;
+                el.modalDialog.classList.remove('hidden');
+                return new Promise(resolve => { dialogResolve = resolve; });
+            }
+
+            function closeDialog(result) {
+                el.modalDialog.classList.add('hidden');
+                if (dialogResolve) {
+                    const fn = dialogResolve;
+                    dialogResolve = null;
+                    fn(result);
+                }
+            }
+
+            // Safe clipboard copy using execCommand('copy') for iframe & GitHub Pages reliability
+            function copyTextSafe(text, successMsg) {
+                try {
+                    const ta = document.createElement('textarea');
+                    ta.value = text;
+                    ta.setAttribute('readonly', '');
+                    ta.style.position = 'fixed';
+                    ta.style.left = '-9999px';
+                    document.body.appendChild(ta);
+                    ta.select();
+                    ta.setSelectionRange(0, text.length);
+                    const ok = document.execCommand('copy');
+                    document.body.removeChild(ta);
+                    if (ok) {
+                        showToast(successMsg, 'success');
+                        return;
+                    }
+                } catch (e) {}
+                showToast('Copy manually: ' + text, 'info');
+            }
+
+            function getInviteUrl(code) {
+                const base = window.location.href.split('?')[0].split('#')[0];
+                return `${base}?room=${code}`;
+            }
+
+            /* ----------------- Perspective & Turn Helpers ----------------- */
+            function isBoardFlipped() {
+                if (mode === 'online') return myPlayerNum === 2;
+                if (mode === 'local') return localFlipOverride;
+                return false;
+            }
+
+            function canLocalUserAct() {
+                if (state.winner !== null) return false;
+                if (mode === 'local') return true;
+                if (mode === 'bot') return state.turn === 1;
+                if (mode === 'online') return NetManager.isConnected() && state.turn === myPlayerNum;
+                return false;
+            }
+
+            /* ----------------- UI & Board Rendering ----------------- */
+            function renderAll(instantReset = false) {
+                const flipped = isBoardFlipped();
+                const bottomPlayer = flipped ? 2 : 1;
+                const topPlayer = flipped ? 1 : 2;
+
+                // Update HUD Player Colors, Names & Bead Counts
+                const styleP1 = 'radial-gradient(circle at 30% 30%, #6ee7b7, #10b981 65%, #065f46)';
+                const styleP2 = 'radial-gradient(circle at 30% 30%, #fda4af, #e11d48 65%, #881337)';
+
+                el.bottomDot.style.background = bottomPlayer === 1 ? styleP1 : styleP2;
+                el.bottomDot.textContent = bottomPlayer === 1 ? '1' : '2';
+                el.topDot.style.background = topPlayer === 1 ? styleP1 : styleP2;
+                el.topDot.textContent = topPlayer === 1 ? '1' : '2';
+
+                el.bottomName.textContent = playerNames[bottomPlayer];
+                el.topName.textContent = playerNames[topPlayer];
+                el.bottomCount.textContent = bottomPlayer === 1 ? state.p1Left : state.p2Left;
+                el.topCount.textContent = topPlayer === 1 ? state.p1Left : state.p2Left;
+
+                // Active Turn Highlighting & Status Labels
+                const bottomIsTurn = state.winner === null && state.turn === bottomPlayer;
+                const topIsTurn = state.winner === null && state.turn === topPlayer;
+
+                el.cardBottom.classList.toggle('active-turn-card', bottomIsTurn);
+                el.cardTop.classList.toggle('active-turn-card', topIsTurn);
+
+                if (state.winner !== null) {
+                    el.bottomStatus.textContent = state.winner === bottomPlayer ? 'Winner!' : (state.winner === 0 ? 'Draw' : 'Defeated');
+                    el.topStatus.textContent = state.winner === topPlayer ? 'Winner!' : (state.winner === 0 ? 'Draw' : 'Defeated');
+                } else {
+                    el.bottomStatus.textContent = bottomIsTurn
+                        ? (state.chainNode !== null ? 'Chain Jump!' : 'Your Turn')
+                        : 'Waiting...';
+                    el.topStatus.textContent = topIsTurn
+                        ? (state.chainNode !== null ? 'Chaining...' : (mode === 'bot' ? 'Thinking...' : 'Their Turn'))
+                        : 'Ready';
+                }
+
+                // End Chain Button (visible only when local user can voluntarily stop an optional chain)
+                const showEndChain = canLocalUserAct() && state.chainNode !== null && !state.rules.mandatoryCapture;
+                el.btnEndChain.classList.toggle('hidden', !showEndChain);
+
+                // Mode-specific Bottom Buttons
+                el.btnFlip.classList.toggle('hidden', mode !== 'local');
+                el.btnShareRoom.classList.toggle('hidden', mode !== 'online' || !NetManager.getRoomCode());
+                if (NetManager.getRoomCode()) {
+                    el.shareRoomCode.textContent = NetManager.getRoomCode();
+                }
+
+                // Compute movable & target highlights for active local player
+                let movableNodes = new Set();
+                let targetMoves = [];
+
+                if (canLocalUserAct()) {
+                    const allMoves = Rules.getAllLegalMoves(state);
+                    const hasMandatoryCaps = state.rules.mandatoryCapture && allMoves.some(m => m.isCapture);
+                    if (hasMandatoryCaps || state.chainNode !== null) {
+                        for (const m of allMoves) movableNodes.add(m.from);
+                    }
+                    if (state.chainNode !== null) {
+                        selectedNode = state.chainNode;
+                    }
+                    if (selectedNode !== null) {
+                        targetMoves = Rules.getLegalMovesForNode(state, selectedNode);
+                    }
+                } else {
+                    selectedNode = null;
+                }
+
+                BoardRenderer.render(state, {
+                    flipped,
+                    selectedNode,
+                    movableNodes,
+                    targetMoves,
+                    instantReset
+                });
+
+                // Update Lobby Close Button visibility once a match is live
+                el.btnCloseLobby.classList.toggle('hidden', !matchStarted);
+            }
+
+            function updateTelemetry(label, dotColor, showPing = false) {
+                el.telemetryLabel.textContent = label;
+                el.netDot.className = `w-2 h-2 rounded-full ${dotColor}`;
+                el.pingBadge.classList.toggle('hidden', !showPing);
+            }
+
+            /* ----------------- Move Processing & State Transitions ----------------- */
+            function commitLocalState(nextState, fromNetwork = false) {
+                const prevMoveSeq = state.seq;
+                const flipped = isBoardFlipped();
+                state = nextState;
+
+                // Sound & capture burst feedback when a new move occurred
+                if (state.seq > prevMoveSeq && state.lastMove) {
+                    if (state.lastMove.isCapture && state.lastMove.over !== null) {
+                        SoundFX.playCapture();
+                        const victimOwner = state.lastMove.player === 1 ? 2 : 1;
+                        BoardRenderer.spawnCaptureBurst(state.lastMove.over, flipped, victimOwner);
+                    } else {
+                        SoundFX.playWoodStep();
+                    }
+                }
+
+                // Auto-lock selection on chain jumper or clear selection
+                if (state.chainNode !== null && canLocalUserAct()) {
+                    selectedNode = state.chainNode;
+                } else {
+                    selectedNode = null;
+                }
+
+                renderAll(false);
+
+                // If Host in Online mode, broadcast authoritative state to Guest
+                if (mode === 'online' && NetManager.getRole() === 'host' && !fromNetwork) {
+                    NetManager.send({ type: 'STATE_SYNC', state });
+                }
+
+                // Check Game Over
+                if (state.winner !== null) {
+                    setTimeout(() => showGameOverModal(), 420);
+                    return;
+                }
+
+                // Trigger Bot Turn if vs Bot
+                if (mode === 'bot' && state.turn === 2) {
+                    scheduleBotMove();
+                }
+            }
+
+            function handleNodeTap(nodeId) {
+                if (!canLocalUserAct()) return;
+
+                const clickedPiece = state.board[nodeId];
+
+                // If a piece is already selected, check if user tapped a valid destination
+                if (selectedNode !== null) {
+                    const moves = Rules.getLegalMovesForNode(state, selectedNode);
+                    const chosen = moves.find(m => m.to === nodeId);
+                    if (chosen) {
+                        requestMove(chosen.from, chosen.to);
+                        return;
+                    }
+                }
+
+                // Otherwise, attempt to select the tapped bead
+                if (state.chainNode !== null) {
+                    if (nodeId !== state.chainNode) {
+                        showToast('Finish your chain jump or tap End Turn.', 'info');
+                    }
+                    return;
+                }
+
+                if (clickedPiece && clickedPiece.owner === state.turn) {
+                    const nodeMoves = Rules.getLegalMovesForNode(state, nodeId);
+                    if (nodeMoves.length > 0) {
+                        selectedNode = (selectedNode === nodeId) ? null : nodeId;
+                        if (selectedNode !== null) SoundFX.playSelect();
+                        renderAll(false);
+                    } else {
+                        const allLegal = Rules.getAllLegalMoves(state);
+                        if (state.rules.mandatoryCapture && allLegal.some(m => m.isCapture)) {
+                            showToast('Mandatory Capture is ON — you must jump!', 'info');
+                        } else {
+                            showToast('That bead has no legal moves.', 'info');
+                        }
+                    }
+                } else {
+                    if (selectedNode !== null) {
+                        selectedNode = null;
+                        renderAll(false);
+                    }
+                }
+            }
+
+            function requestMove(from, to) {
+                if (mode === 'online' && NetManager.getRole() === 'guest') {
+                    // Guest sends move intent to authoritative Host
+                    NetManager.send({ type: 'MOVE_REQ', from, to, seq: state.seq });
+                    selectedNode = null;
+                    renderAll(false);
+                    return;
+                }
+
+                const next = Rules.executeMove(state, from, to);
+                if (next) {
+                    commitLocalState(next);
+                }
+            }
+
+            function requestEndChain() {
+                if (!canLocalUserAct() || state.chainNode === null || state.rules.mandatoryCapture) return;
+
+                if (mode === 'online' && NetManager.getRole() === 'guest') {
+                    NetManager.send({ type: 'END_CHAIN', seq: state.seq });
+                    return;
+                }
+
+                const next = Rules.endChainTurn(state);
+                if (next) {
+                    SoundFX.playSelect();
+                    commitLocalState(next);
+                }
+            }
+
+            /* ----------------- Bot Scheduler ----------------- */
+            function clearBotTimer() {
+                if (botTimer) {
+                    clearTimeout(botTimer);
+                    botTimer = null;
+                }
+            }
+
+            function scheduleBotMove() {
+                clearBotTimer();
+                botTimer = setTimeout(() => {
+                    if (mode !== 'bot' || state.turn !== 2 || state.winner !== null) return;
+                    const move = BotEngine.chooseMove(state, botDifficulty);
+                    if (move) {
+                        const next = Rules.executeMove(state, move.from, move.to);
+                        if (next) commitLocalState(next);
+                    }
+                }, state.chainNode !== null ? 480 : 620);
+            }
+
+            /* ----------------- Game Over & Rematch Flow ----------------- */
+            function showGameOverModal() {
+                SoundFX.playWin();
+                rematchOfferedByMe = false;
+                rematchOfferedByOpp = false;
+                el.rematchNote.classList.add('hidden');
+                el.btnRematch.disabled = false;
+                el.btnRematch.textContent = 'Play Again';
+
+                if (state.winner === 0) {
+                    el.goIcon.textContent = '🤝';
+                    el.goTitle.textContent = 'Match Drawn';
+                } else {
+                    const isLocalWin = (mode === 'local') || (state.winner === myPlayerNum);
+                    el.goIcon.textContent = isLocalWin ? '🏆' : '⚔️';
+                    if (mode === 'local') {
+                        el.goTitle.textContent = `${playerNames[state.winner]} Wins!`;
+                    } else {
+                        el.goTitle.textContent = isLocalWin ? 'You Won!' : `${playerNames[state.winner]} Won`;
+                    }
+                }
+
+                el.goSubtitle.textContent = state.winReason || 'Match concluded.';
+                el.goP1Name.textContent = playerNames[1];
+                el.goP1Score.textContent = state.p1Left;
+                el.goP2Name.textContent = playerNames[2];
+                el.goP2Score.textContent = state.p2Left;
+                el.modalGameOver.classList.remove('hidden');
+            }
+
+            function startRematchMatch() {
+                el.modalGameOver.classList.add('hidden');
+                firstTurnStarter = firstTurnStarter === 1 ? 2 : 1;
+                selectedNode = null;
+                state = createFreshState(firstTurnStarter);
+                renderAll(true);
+
+                if (mode === 'online' && NetManager.getRole() === 'host') {
+                    NetManager.send({ type: 'STATE_SYNC', state, isReset: true });
+                } else if (mode === 'bot' && state.turn === 2) {
+                    scheduleBotMove();
+                }
+                showToast(`New round! ${playerNames[state.turn]} moves first.`, 'success');
+            }
+
+            /* ----------------- Mode Starters ----------------- */
+            function getCleanMyName() {
+                const raw = el.inputName.value.trim();
+                const clean = raw || 'Player';
+                localStorage.setItem('sg_name', clean);
+                return clean;
+            }
+
+            function startLocalGame() {
+                clearBotTimer();
+                NetManager.cleanup();
+                mode = 'local';
+                myPlayerNum = 1;
+                localFlipOverride = false;
+                firstTurnStarter = 1;
+                matchStarted = true;
+                playerNames[1] = getCleanMyName();
+                playerNames[2] = 'Player 2';
+                state = createFreshState(1);
+                selectedNode = null;
+                el.modalLobby.classList.add('hidden');
+                el.modalGameOver.classList.add('hidden');
+                el.reconnectBanner.classList.add('hidden');
+                updateTelemetry('PASS & PLAY', 'bg-amber-400', false);
+                renderAll(true);
+                SoundFX.playNotify();
+            }
+
+            function startBotGame() {
+                clearBotTimer();
+                NetManager.cleanup();
+                mode = 'bot';
+                myPlayerNum = 1;
+                firstTurnStarter = 1;
+                matchStarted = true;
+                playerNames[1] = getCleanMyName();
+                playerNames[2] = botDifficulty === 'smart' ? 'Tactical Bot' : 'Casual Bot';
+                state = createFreshState(1);
+                selectedNode = null;
+                el.modalLobby.classList.add('hidden');
+                el.modalGameOver.classList.add('hidden');
+                el.reconnectBanner.classList.add('hidden');
+                updateTelemetry(botDifficulty === 'smart' ? 'VS SMART BOT' : 'VS CASUAL BOT', 'bg-emerald-400', false);
+                renderAll(true);
+                SoundFX.playNotify();
+            }
+
+            /* ----------------- Online WebRTC Callbacks ----------------- */
+            NetManager.setCallbacks({
+                onRoomCreated(code) {
+                    el.onlineSetupPanel.classList.add('hidden');
+                    el.onlineWaitingPanel.classList.remove('hidden');
+                    el.hostRoomCodeDisplay.textContent = code;
+                    el.waitingStatusText.textContent = 'Waiting for Player 2 to join...';
+                    updateTelemetry(`ROOM ${code}`, 'bg-amber-400 animate-pulse', false);
+                    showToast(`Room ${code} ready! Share the invite link.`, 'success');
+                },
+
+                onConnected(role, code) {
+                    clearBotTimer();
+                    mode = 'online';
+                    matchStarted = true;
+                    myPlayerNum = (role === 'host') ? 1 : 2;
+                    el.reconnectBanner.classList.add('hidden');
+                    el.modalLobby.classList.add('hidden');
+                    el.onlineWaitingPanel.classList.add('hidden');
+                    el.onlineSetupPanel.classList.remove('hidden');
+
+                    const myName = getCleanMyName();
+                    playerNames[myPlayerNum] = myName;
+                    playerNames[myPlayerNum === 1 ? 2 : 1] = 'Opponent';
+
+                    updateTelemetry(`ROOM ${code}`, 'bg-emerald-400', true);
+                    SoundFX.playNotify();
+
+                    // Exchange names
+                    NetManager.send({ type: 'HELLO', name: myName, role });
+
+                    // If Host, initialize fresh game (or push existing active game on reconnect!)
+                    if (role === 'host') {
+                        if (state.seq === 0 && state.winner === null) {
+                            firstTurnStarter = 1;
+                            state = createFreshState(1);
+                        }
+                        NetManager.send({ type: 'STATE_SYNC', state, isReset: state.seq === 0 });
+                        renderAll(state.seq === 0);
+                        showToast('Player 2 connected! Match started.', 'success');
+                    } else {
+                        showToast(`Connected to Room ${code}!`, 'success');
+                        renderAll(true);
+                    }
+                },
+
+                onMessage(msg) {
+                    switch (msg.type) {
+                        case 'ROOM_FULL':
+                            NetManager.cleanup();
+                            showToast('That room already has 2 players.', 'error');
+                            break;
+
+                        case 'HELLO': {
+                            const oppNum = myPlayerNum === 1 ? 2 : 1;
+                            playerNames[oppNum] = (msg.name || 'Opponent').slice(0, 16);
+                            renderAll(false);
+                            break;
+                        }
+
+                        case 'STATE_SYNC': {
+                            if (NetManager.getRole() !== 'guest') return;
+                            if (msg.isReset) {
+                                el.modalGameOver.classList.add('hidden');
+                                state = msg.state;
+                                selectedNode = null;
+                                renderAll(true);
+                                showToast(`Match started! ${playerNames[state.turn]} moves first.`, 'success');
+                            } else {
+                                commitLocalState(msg.state, true);
+                            }
+                            break;
+                        }
+
+                        case 'MOVE_REQ': {
+                            if (NetManager.getRole() !== 'host') return;
+                            if (state.turn !== 2 || msg.seq !== state.seq) {
+                                // Resync guest if out of date
+                                NetManager.send({ type: 'STATE_SYNC', state });
+                                return;
+                            }
+                            const next = Rules.executeMove(state, msg.from, msg.to);
+                            if (next) {
+                                commitLocalState(next);
+                            } else {
+                                NetManager.send({ type: 'STATE_SYNC', state });
+                            }
+                            break;
+                        }
+
+                        case 'END_CHAIN': {
+                            if (NetManager.getRole() !== 'host') return;
+                            if (state.turn !== 2 || msg.seq !== state.seq) {
+                                NetManager.send({ type: 'STATE_SYNC', state });
+                                return;
+                            }
+                            const next = Rules.endChainTurn(state);
+                            if (next) {
+                                SoundFX.playSelect();
+                                commitLocalState(next);
+                            }
+                            break;
+                        }
+
+                        case 'DRAW_OFFER': {
+                            if (state.winner !== null) return;
+                            SoundFX.playNotify();
+                            openDialog({
+                                title: 'Draw Offered',
+                                message: `${playerNames[myPlayerNum === 1 ? 2 : 1]} is offering a draw. Do you accept?`,
+                                okLabel: 'Accept Draw',
+                                cancelLabel: 'Keep Playing'
+                            }).then(accepted => {
+                                NetManager.send({ type: 'DRAW_RESPONSE', accepted });
+                                if (accepted) {
+                                    state = { ...state, seq: state.seq + 1, winner: 0, winReason: 'Agreed draw by both players.' };
+                                    if (NetManager.getRole() === 'host') {
+                                        NetManager.send({ type: 'STATE_SYNC', state });
+                                    }
+                                    renderAll(false);
+                                    showGameOverModal();
+                                }
+                            });
+                            break;
+                        }
+
+                        case 'DRAW_RESPONSE': {
+                            if (msg.accepted) {
+                                state = { ...state, seq: state.seq + 1, winner: 0, winReason: 'Agreed draw by both players.' };
+                                if (NetManager.getRole() === 'host') {
+                                    NetManager.send({ type: 'STATE_SYNC', state });
+                                }
+                                renderAll(false);
+                                showGameOverModal();
+                            } else {
+                                showToast('Opponent declined the draw offer.', 'info');
+                            }
+                            break;
+                        }
+
+                        case 'REMATCH': {
+                            if (msg.action === 'offer') {
+                                rematchOfferedByOpp = true;
+                                el.rematchNote.textContent = 'Opponent wants a rematch!';
+                                el.rematchNote.classList.remove('hidden');
+                                el.btnRematch.textContent = 'Accept Rematch';
+                                el.btnRematch.disabled = false;
+                                SoundFX.playNotify();
+                                if (rematchOfferedByMe && NetManager.getRole() === 'host') {
+                                    startRematchMatch();
+                                }
+                            } else if (msg.action === 'accept') {
+                                if (NetManager.getRole() === 'host') {
+                                    startRematchMatch();
+                                }
+                            }
+                            break;
+                        }
+                    }
+                },
+
+                onPing(rtt) {
+                    el.pingBadge.textContent = `${rtt}ms`;
+                    el.pingBadge.className = `font-mono-num text-[11px] border-l border-white/10 pl-2 ${rtt < 120 ? 'text-emerald-400' : (rtt < 260 ? 'text-amber-300' : 'text-rose-400')}`;
+                },
+
+                onConnectionLag(isLagging) {
+                    if (mode !== 'online') return;
+                    if (isLagging) {
+                        el.reconnectText.textContent = 'High latency — checking peer connection...';
+                        el.reconnectBanner.classList.remove('hidden');
+                    } else {
+                        el.reconnectBanner.classList.add('hidden');
+                    }
+                },
+
+                onDisconnected(role, code) {
+                    if (mode !== 'online') return;
+                    updateTelemetry(`ROOM ${code}`, 'bg-rose-500', false);
+                    el.reconnectText.textContent = role === 'host'
+                        ? `Opponent disconnected. Room ${code} is still open to rejoin!`
+                        : `Disconnected from Host. Re-enter Room ${code} to reconnect.`;
+                    el.reconnectBanner.classList.remove('hidden');
+                    showToast('Peer connection closed.', 'error');
+                },
+
+                onError(message) {
+                    el.btnCreateRoom.disabled = false;
+                    el.btnJoinRoom.disabled = false;
+                    el.btnJoinRoom.textContent = 'Join';
+                    el.onlineWaitingPanel.classList.add('hidden');
+                    el.onlineSetupPanel.classList.remove('hidden');
+                    showToast(message, 'error');
+                }
+            });
+
+            /* ----------------- Event Bindings ----------------- */
+            function bindEvents() {
+                BoardRenderer.setTapHandler(handleNodeTap);
+
+                // Sound Toggle
+                el.btnSound.addEventListener('click', () => {
+                    const next = !SoundFX.isEnabled();
+                    SoundFX.setEnabled(next);
+                    el.iconSoundOn.classList.toggle('hidden', !next);
+                    el.iconSoundOff.classList.toggle('hidden', next);
+                    if (next) SoundFX.playSelect();
+                });
+
+                // Rules Modal
+                el.btnRules.addEventListener('click', () => el.modalRules.classList.remove('hidden'));
+                el.btnCloseRules.addEventListener('click', () => el.modalRules.classList.add('hidden'));
+                el.btnRulesOk.addEventListener('click', () => el.modalRules.classList.add('hidden'));
+
+                // Lobby Open/Close
+                el.btnLobby.addEventListener('click', () => el.modalLobby.classList.remove('hidden'));
+                el.btnCloseLobby.addEventListener('click', () => el.modalLobby.classList.add('hidden'));
+
+                // Reusable Confirm Dialog
+                el.dialogOk.addEventListener('click', () => closeDialog(true));
+                el.dialogCancel.addEventListener('click', () => closeDialog(false));
+
+                // Lobby Tabs
+                document.querySelectorAll('.lobby-tab').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        const target = btn.getAttribute('data-tab');
+                        document.querySelectorAll('.lobby-tab').forEach(b => {
+                            const active = b.getAttribute('data-tab') === target;
+                            b.className = active
+                                ? 'lobby-tab py-2 rounded-xl text-xs sm:text-sm font-semibold transition bg-amber-500/20 text-amber-200 border border-amber-400/30'
+                                : 'lobby-tab py-2 rounded-xl text-xs sm:text-sm font-semibold transition text-stone-400 hover:text-stone-200 border border-transparent';
+                        });
+                        document.getElementById('tab-online').classList.toggle('hidden', target !== 'online');
+                        document.getElementById('tab-bot').classList.toggle('hidden', target !== 'bot');
+                        document.getElementById('tab-local').classList.toggle('hidden', target !== 'local');
+                    });
+                });
+
+                // Mandatory Capture Switch
+                function toggleMandatoryRule() {
+                    mandatoryCapture = !mandatoryCapture;
+                    el.toggleMandatory.classList.toggle('on', mandatoryCapture);
+                    el.toggleMandatory.setAttribute('aria-checked', String(mandatoryCapture));
+                }
+                el.toggleMandatory.addEventListener('click', toggleMandatoryRule);
+                el.toggleMandatory.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleMandatoryRule(); }
+                });
+
+                // Bot Difficulty Selection
+                document.querySelectorAll('.diff-btn').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        botDifficulty = btn.getAttribute('data-diff');
+                        document.querySelectorAll('.diff-btn').forEach(b => {
+                            const active = b.getAttribute('data-diff') === botDifficulty;
+                            b.className = active
+                                ? 'diff-btn py-2.5 rounded-xl text-xs sm:text-sm font-semibold border border-amber-400/50 bg-amber-500/20 text-amber-200'
+                                : 'diff-btn py-2.5 rounded-xl text-xs sm:text-sm font-semibold border border-white/10 bg-white/5 text-stone-300';
+                        });
+                    });
+                });
+
+                // Start Offline Modes
+                el.btnStartBot.addEventListener('click', startBotGame);
+                el.btnStartLocal.addEventListener('click', startLocalGame);
+
+                // Online Host & Join Actions
+                el.btnCreateRoom.addEventListener('click', () => {
+                    getCleanMyName();
+                    el.btnCreateRoom.disabled = true;
+                    state = createFreshState(1);
+                    NetManager.createRoom();
+                    setTimeout(() => { el.btnCreateRoom.disabled = false; }, 1200);
+                });
+
+                el.btnCancelHost.addEventListener('click', () => {
+                    NetManager.cleanup();
+                    el.onlineWaitingPanel.classList.add('hidden');
+                    el.onlineSetupPanel.classList.remove('hidden');
+                    updateTelemetry('OFFLINE', 'bg-stone-500', false);
+                });
+
+                el.btnCopyInvite.addEventListener('click', () => {
+                    const code = NetManager.getRoomCode();
+                    if (code) copyTextSafe(getInviteUrl(code), 'Invite link copied! Send it to Player 2.');
+                });
+
+                el.btnCopyCode.addEventListener('click', () => {
+                    const code = NetManager.getRoomCode();
+                    if (code) copyTextSafe(code, `Room code ${code} copied!`);
+                });
+
+                el.btnShareRoom.addEventListener('click', () => {
+                    const code = NetManager.getRoomCode();
+                    if (code) copyTextSafe(getInviteUrl(code), `Invite link for Room ${code} copied!`);
+                });
+
+                el.inputRoomCode.addEventListener('input', () => {
+                    el.inputRoomCode.value = el.inputRoomCode.value.replace(/\D/g, '').slice(0, 4);
+                });
+
+                function triggerJoin() {
+                    const code = el.inputRoomCode.value.trim();
+                    if (code.length !== 4) {
+                        showToast('Enter a 4-digit room code first.', 'error');
+                        return;
+                    }
+                    getCleanMyName();
+                    el.btnJoinRoom.disabled = true;
+                    el.btnJoinRoom.textContent = '...';
+                    NetManager.joinRoom(code);
+                }
+
+                el.btnJoinRoom.addEventListener('click', triggerJoin);
+                el.inputRoomCode.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter') triggerJoin();
+                });
+
+                // Bottom Match Controls
+                el.btnEndChain.addEventListener('click', requestEndChain);
+
+                el.btnFlip.addEventListener('click', () => {
+                    if (mode !== 'local') return;
+                    localFlipOverride = !localFlipOverride;
+                    renderAll(true);
+                });
+
+                el.btnDraw.addEventListener('click', () => {
+                    if (!matchStarted || state.winner !== null) return;
+                    if (mode === 'online') {
+                        if (!NetManager.isConnected()) {
+                            showToast('Not connected to opponent.', 'error');
+                            return;
+                        }
+                        openDialog({
+                            title: 'Offer Draw?',
+                            message: 'Send a mutual draw offer to your opponent?',
+                            okLabel: 'Send Offer',
+                            cancelLabel: 'Cancel'
+                        }).then(ok => {
+                            if (ok) {
+                                NetManager.send({ type: 'DRAW_OFFER' });
+                                showToast('Draw offer sent.', 'info');
+                            }
+                        });
+                    } else {
+                        openDialog({
+                            title: 'End Match in Draw?',
+                            message: 'Conclude the current game as a draw?',
+                            okLabel: 'End Draw',
+                            cancelLabel: 'Keep Playing'
+                        }).then(ok => {
+                            if (ok) {
+                                clearBotTimer();
+                                state = { ...state, seq: state.seq + 1, winner: 0, winReason: 'Match ended as a draw.' };
+                                renderAll(false);
+                                showGameOverModal();
+                            }
+                        });
+                    }
+                });
+
+                // Game Over Buttons
+                el.btnRematch.addEventListener('click', () => {
+                    if (mode !== 'online') {
+                        startRematchMatch();
+                        return;
+                    }
+                    if (!NetManager.isConnected()) {
+                        showToast('Opponent is not connected.', 'error');
+                        return;
+                    }
+                    if (rematchOfferedByOpp) {
+                        NetManager.send({ type: 'REMATCH', action: 'accept' });
+                        if (NetManager.getRole() === 'host') {
+                            startRematchMatch();
+                        } else {
+                            el.btnRematch.disabled = true;
+                            el.btnRematch.textContent = 'Starting...';
+                        }
+                    } else {
+                        rematchOfferedByMe = true;
+                        NetManager.send({ type: 'REMATCH', action: 'offer' });
+                        el.btnRematch.disabled = true;
+                        el.btnRematch.textContent = 'Waiting for Opponent...';
+                    }
+                });
+
+                el.btnGameOverLobby.addEventListener('click', () => {
+                    el.modalGameOver.classList.add('hidden');
+                    el.modalLobby.classList.remove('hidden');
+                });
+            }
+
+            /* ----------------- Boot & Invite URL Auto-Join ----------------- */
+            function init() {
+                el.inputName.value = localStorage.getItem('sg_name') || '';
+
+                if (window.__peerJsFailed || typeof Peer === 'undefined') {
+                    el.peerJsWarning.classList.remove('hidden');
+                }
+
+                bindEvents();
+                BoardRenderer.buildBoardGeometry(false);
+                renderAll(true);
+
+                // Auto-detect ?room=XXXX invite parameter
+                try {
+                    const params = new URLSearchParams(window.location.search);
+                    const roomParam = (params.get('room') || '').replace(/\D/g, '').slice(0, 4);
+                    if (roomParam.length === 4) {
+                        el.inputRoomCode.value = roomParam;
+                        showToast(`Joining invited Room ${roomParam}...`, 'info');
+                        el.btnJoinRoom.disabled = true;
+                        el.btnJoinRoom.textContent = '...';
+                        NetManager.joinRoom(roomParam);
+                    }
+                } catch (e) {}
+            }
+
+            return { init };
+        })();
+
+        // Start safely after full window load
+        window.onload = function () {
+            App.init();
+        };
+    })();
+    </script>
+</body>
+</html>
